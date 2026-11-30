@@ -1,0 +1,137 @@
+// 把 ECDICT 的 ecdict.csv 压成「每词一行」的 TSV / SQL，供 data/lexicon 表使用。
+// ECDICT: https://github.com/skywind3000/ECDICT （MIT License, Copyright (c) 2025 Linwei）
+//
+// 用法：
+//   node scripts/build-ecdict.mjs [--csv data/ecdict.csv] [--out data/lexicon.tsv]
+//                                 [--sql data/lexicon.sql] [--tag cet4]
+//
+// CSV 字段：word,phonetic,definition,translation,pos,collins,oxford,tag,bnc,frq,exchange,detail,audio
+import {readFileSync, createWriteStream} from 'node:fs'
+
+/** 应用启动时会把 sample.tsv 的 16 个示例词种进 lexicon（source=内置示例），
+    这些词已经有了人工校对的音标与释义，导入时要跳过，否则主键冲突。 */
+const seeded = new Set()
+try {
+  for (const line of readFileSync('src/main/resources/sample.tsv', 'utf8').split(/\r?\n/)) {
+    const w = (line.split('\t')[0] || '').trim()
+    if (w) seeded.add(w.toLowerCase())
+  }
+} catch { /* 样例表不存在就不跳过 */ }
+
+const args = process.argv.slice(2)
+const argOf = (flag, dflt) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : dflt }
+const csv = argOf('--csv', 'data/ecdict.csv')
+const out = argOf('--out', 'data/lexicon.tsv')
+const sqlOut = argOf('--sql', 'data/lexicon.sql')
+const tagFilter = argOf('--tag', '')
+
+/** 解析 RFC4180 CSV（支持引号、"" 转义、字段内换行），返回行数组（每行是字段数组） */
+function parseCsv(text) {
+  const rows = []
+  let row = [], field = '', quoted = false
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (quoted) {
+      if (c === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++ }
+        else quoted = false
+      } else field += c
+      continue
+    }
+    if (c === '"') { quoted = true; continue }
+    if (c === ',') { row.push(field); field = ''; continue }
+    if (c === '\n') { row.push(field); rows.push(row); row = []; field = ''; continue }
+    if (c === '\r') continue
+    field += c
+  }
+  if (field || row.length) { row.push(field); rows.push(row) }
+  return rows
+}
+
+/** ECDICT 的中文释义：多行（用真正的换行或字面量 \n 分隔），每行形如 "n. 覆盖, 掩蔽" */
+function tidy(translation) {
+  const lines = translation
+    .split(/\\n|\n/)
+    .map(s => s.trim())
+    .filter(Boolean)
+    .map(s => s.replace(/\s*[,;，；]\s*/g, '；').replace(/；+/g, '；').replace(/；$/, ''))
+  return lines.slice(0, 3).join(' ').replace(/\s+/g, ' ').trim()
+}
+
+const started = Date.now()
+const text = readFileSync(csv, 'utf8')
+console.log(`读取 ${(text.length / 1048576).toFixed(1)} MB，用时 ${Date.now() - started}ms`)
+
+const rows = parseCsv(text)
+const header = rows.shift().map(s => s.trim().toLowerCase())
+const col = name => header.indexOf(name)
+const I = {
+  word: col('word'), phonetic: col('phonetic'), translation: col('translation'),
+  tag: col('tag'), bnc: col('bnc'), frq: col('frq'), collins: col('collins'), oxford: col('oxford'),
+  exchange: col('exchange')
+}
+for (const k of ['word', 'translation']) {
+  if (I[k] < 0) { console.error(`CSV 缺少 ${k} 列，实际表头: ${header.join(',')}`); process.exit(1) }
+}
+
+const byKey = new Map()
+let noMeaning = 0, nonAscii = 0, skipped = 0, filtered = 0, seededSkips = 0
+for (const r of rows) {
+  const raw = (r[I.word] || '').trim()
+  if (!raw) continue
+  if (/[^\x20-\x7E]/.test(raw)) { nonAscii++; continue }
+  // 词缀条目、超长条目、纯数字条目都不进词库
+  if (/^-/.test(raw) || raw.length > 100 || !/[A-Za-z]/.test(raw)) { skipped++; continue }
+  if (seeded.has(raw.toLowerCase())) { seededSkips++; continue }
+  const translation = (r[I.translation] || '').trim()
+  if (!translation) { noMeaning++; continue }
+  const tag = (r[I.tag] || '').trim()
+  if (tagFilter && !tag.split(/\s+/).includes(tagFilter)) { filtered++; continue }
+  const meaning = tidy(translation)
+  if (!meaning) { noMeaning++; continue }
+  const ipa0 = (r[I.phonetic] || '').trim()
+  const ipa = ipa0 ? (ipa0.startsWith('/') ? ipa0 : `/${ipa0}/`) : ''
+  const rank = (Number(r[I.bnc]) || 1e9) + (Number(r[I.frq]) || 1e9)
+  const score = (r[I.oxford] === '1' ? 4 : 0) + (Number(r[I.collins]) > 0 ? 2 : 0) + (tag ? 1 : 0) - rank / 1e7
+  // 词形变化：ECDICT 用 p:过去式/d:过去分词/i:现在分词/3:三单/s:复数/r:比较级/t:最高级
+  const exchange = (r[I.exchange] || '').trim().replace(/[\t\r\n]+/g, ' ')
+  const key = raw.toLowerCase()
+  const prev = byKey.get(key)
+  if (!prev) { byKey.set(key, {word: raw, ipa, meaning, score, exchange}); continue }
+  // 同一小写词形出现多次：补上缺失的音标与词形，保留更像常用词的那条释义
+  if (!prev.ipa && ipa) prev.ipa = ipa
+  if (!prev.exchange && exchange) prev.exchange = exchange
+  if (score > prev.score) { prev.word = raw; prev.meaning = meaning; prev.score = score; if (exchange) prev.exchange = exchange }
+}
+
+const list = [...byKey.values()].sort((a, b) => a.word.toLowerCase() < b.word.toLowerCase() ? -1 : 1)
+const withIpa = list.filter(e => e.ipa).length
+const withForms = list.filter(e => e.exchange).length
+
+const ws = createWriteStream(out, {encoding: 'utf8'})
+ws.write('word\tipa\tmeaning\tsource\texchange\n')
+for (const e of list) {
+  ws.write([e.word, e.ipa, e.meaning, 'ECDICT', e.exchange].map(v => v.replace(/[\t\r\n]+/g, ' ')).join('\t') + '\n')
+}
+await new Promise(r => ws.end(r))
+
+if (sqlOut) {
+  const q = v => "'" + v.replace(/'/g, "''") + "'"
+  const sq = createWriteStream(sqlOut, {encoding: 'utf8'})
+  sq.write('-- 由 scripts/build-ecdict.mjs 生成：ECDICT 词库（MIT License, github.com/skywind3000/ECDICT）\n')
+  // 整表重灌：先清空（应用下次启动会把 sample.tsv 的 16 个示例词重新种回去）
+  sq.write('DELETE FROM lexicon;\n')
+  // 批量 INSERT：每 200 行一条语句（H2 支持 VALUES (…),(…) 多行写法）
+  const BATCH = 200
+  for (let i = 0; i < list.length; i += BATCH) {
+    const chunk = list.slice(i, i + BATCH)
+      .map(e => `(${q(e.word)},${q(e.ipa)},${q(e.meaning)},'ECDICT',${q(e.exchange)})`)
+      .join(',')
+    sq.write(`INSERT INTO lexicon(word,ipa,meaning,source,exchange) VALUES ${chunk};\n`)
+  }
+  await new Promise(r => sq.end(r))
+}
+
+console.log(`CSV 数据行 ${rows.length}，去重后 ${list.length} 个词（带音标 ${withIpa}、带词形变化 ${withForms}）`)
+console.log(`跳过：无中文释义 ${noMeaning}、非 ASCII ${nonAscii}、词缀/超长/纯数字 ${skipped}、示例词已内置 ${seededSkips}、标签过滤 ${filtered}`)
+console.log(`→ ${out}${sqlOut ? `\n→ ${sqlOut}` : ''}，总用时 ${Date.now() - started}ms`)

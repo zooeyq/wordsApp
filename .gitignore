@@ -1,0 +1,15 @@
+target/
+data/
+.idea/
+*.log
+.deps/
+
+frontend/node_modules/
+frontend/dist/
+
+# 设计与截图工具的本地运行时（配置、演示截图、验证用 PDF）
+.impeccable/
+
+# 系统杂项
+.DS_Store
+Thumbs.db

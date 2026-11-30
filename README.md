@@ -1,0 +1,43 @@
+# 词笺 wordsApp
+
+本地开发使用 Java 21、Spring Boot 3.5、H2，以及 Vue 3、TypeScript 和 Vite。项目根目录是 Maven 后端，frontend 是独立的 npm 工程。
+
+## Windows 试用
+
+安装 JDK 21、Maven 和 Node.js 22.12+ 或 24。双击 start-wordsApp.cmd，保留两个窗口，打开 http://127.0.0.1:5173 。第一个注册并验证的用户可管理邀请。本地邮件记录在 data/mailbox.txt。示例词表允许访客预览与打印。
+
+## 分别开发
+
+在根目录运行 `mvn spring-boot:run`。在 frontend 目录运行 `npm ci` 和 `npm run dev`。网页通过相对路径 /api 访问服务；Vite 将该路径转给 127.0.0.1:8787，登录会话在这个入口下使用。
+
+## 拍照识别
+
+照片通过 Windows 自带的 OCR 引擎识别（scripts/ocr.ps1，其他平台回落到 tesseract）。系统必须装有**英文**识别语言包，否则会退回中文模型，把 of 认成「斷」、look 认成「℃ ok」。管理员 PowerShell 执行一次即可：
+
+```
+Add-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0"
+```
+
+装完重启后端；导入面板里读一次 `/api/ocr/languages`，没装英文包时会直接给出这条命令。
+
+## 词库
+
+`data/words.mv.db` 的 `lexicon` 表决定导入核对与查词时能自动补全哪些词。仓库里只带了 `src/main/resources/sample.tsv` 的 16 个示例词；完整的英汉词库来自 [ECDICT](https://github.com/skywind3000/ECDICT)（76 万词条，MIT License，Copyright (c) 2025 Linwei），已导入 769,684 个词，其中 217,761 个带音标、96,273 个带词形变化。
+
+重新生成并导入词库（首次需要下载 `data/ecdict.csv`，约 66 MB）：
+
+```
+curl -L -o data/ecdict.csv https://github.com/skywind3000/ECDICT/raw/master/ecdict.csv
+node scripts/build-ecdict.mjs --csv data/ecdict.csv --out data/lexicon.tsv --sql data/lexicon.sql
+scripts\import-lexicon.cmd        :: 导入前先停掉后端，H2 同一时刻只允许一个进程
+```
+
+`build-ecdict.mjs` 会把释义压成每词一行（多行释义取前 3 行、把 `,;，；` 统一成 `；`），按小写去重（同形多条时优先牛津核心词、柯林斯星级、考试标签与词频），并跳过 `sample.tsv` 里已经内置的 16 个词，避免与启动时种入的示例词撞主键。加 `--tag cet4` 可以只导入四级词汇。
+
+`import-lexicon.cmd` 调用 H2 自带的 RunScript：`java -cp <h2.jar> org.h2.tools.RunScript -url "jdbc:h2:file:./data/words" -script data/lexicon.sql`。注意**不要加 `-user`/`-password`**——应用没有配置数据库用户名，加了会报 28000 认证失败。
+
+`lexicon.exchange` 存 ECDICT 原样的词形变化串，形如 `i:going/p:went/d:gone/3:goes`（p 过去式、d 过去分词、i 现在分词、3 三单、s 复数、r 比较级、t 最高级），由前端 `formsOf()` 转成「过去式 went · 过去分词 gone」显示。老库升级时 `schema.sql` 里的 `alter table ... add column if not exists exchange` 会自动补列。
+
+## 构建与部署
+
+根目录执行 `mvn package` 生成后端 JAR；frontend 执行 `npm run build` 做类型检查并生成 dist。部署时由静态服务器提供 frontend/dist，并将同域 /api/ 原样反向代理给 Spring Boot。后端工作目录应包含 scripts 和持久化的 data 目录。多人使用前配置 HTTPS 和 SMTP，先在受控环境创建站主。内置示例词库用于体验，完整的 ECDICT 词库按上面的步骤导入。
