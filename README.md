@@ -22,15 +22,18 @@ Add-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0"
 
 ## 词库
 
-`data/words.mv.db` 的 `lexicon` 表决定导入核对与查词时能自动补全哪些词。仓库里只带了 `src/main/resources/sample.tsv` 的 16 个示例词；完整的英汉词库来自 [ECDICT](https://github.com/skywind3000/ECDICT)（76 万词条，MIT License，Copyright (c) 2025 Linwei），已导入 769,684 个词，其中 217,761 个带音标、96,273 个带词形变化。
+`data/words.mv.db` 的 `lexicon` 表决定导入核对与查词时能自动补全哪些词。仓库里只带了 `src/main/resources/sample.tsv` 的 16 个示例词；完整的英汉词库来自 [ECDICT](https://github.com/skywind3000/ECDICT)（76 万词条，MIT License，Copyright (c) 2025 Linwei），已导入 769,684 个词，其中 250,824 个带音标、96,273 个带词形变化。ECDICT 本身只有 28% 的词带音标，缺的那部分由 [CMUdict](https://github.com/cmusphinx/cmudict)（发音词典，BSD-2 License，Copyright (C) 1993-2015 Carnegie Mellon University）补了 33,063 个单词——把 ARPAbet 转成 IPA 后只填空缺，短语与缩写不动。
 
-重新生成并导入词库（首次需要下载 `data/ecdict.csv`，约 66 MB）：
+重新生成并导入词库（首次需要下载 `data/ecdict.csv` 约 66 MB，`data/cmudict.dict` 约 3.6 MB）：
 
 ```
 curl -L -o data/ecdict.csv https://github.com/skywind3000/ECDICT/raw/master/ecdict.csv
-node scripts/build-ecdict.mjs --csv data/ecdict.csv --out data/lexicon.tsv --sql data/lexicon.sql
+curl -L -o data/cmudict.dict https://github.com/cmusphinx/cmudict/raw/master/cmudict.dict
+node scripts/build-ecdict.mjs --csv data/ecdict.csv --out data/lexicon.tsv --sql data/lexicon.sql --cmu data/cmudict.dict
 scripts\import-lexicon.cmd        :: 导入前先停掉后端，H2 同一时刻只允许一个进程
 ```
+
+不加 `--cmu` 也能跑，只是音标会少 3.3 万个。`cmudict.dict` 是 ARPAbet（`dictionary  D IH1 K SH AH0 N EH2 R IY0`），脚本里的 `arpaToIpa()` 负责转 IPA 并把重音记号放到音节首（`/ˈdɪkʃəˌneri/`）。
 
 `build-ecdict.mjs` 会把释义压成每词一行（多行释义取前 3 行、把 `,;，；` 统一成 `；`），按小写去重（同形多条时优先牛津核心词、柯林斯星级、考试标签与词频），并跳过 `sample.tsv` 里已经内置的 16 个词，避免与启动时种入的示例词撞主键。加 `--tag cet4` 可以只导入四级词汇。
 

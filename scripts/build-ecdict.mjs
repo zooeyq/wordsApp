@@ -3,9 +3,11 @@
 //
 // 用法：
 //   node scripts/build-ecdict.mjs [--csv data/ecdict.csv] [--out data/lexicon.tsv]
-//                                 [--sql data/lexicon.sql] [--tag cet4]
+//                                 [--sql data/lexicon.sql] [--tag cet4] [--cmu data/cmudict.dict]
 //
 // CSV 字段：word,phonetic,definition,translation,pos,collins,oxford,tag,bnc,frq,exchange,detail,audio
+// --cmu：可选，用 CMUdict 给 ECDICT 里没音标的单词补音标（ARPAbet→IPA，只补单词、不动短语）。
+//        CMUdict: https://github.com/cmusphinx/cmudict （BSD-2, Copyright (C) 1993-2015 CMU）
 import {readFileSync, createWriteStream} from 'node:fs'
 
 /** 应用启动时会把 sample.tsv 的 16 个示例词种进 lexicon（source=内置示例），
@@ -24,6 +26,7 @@ const csv = argOf('--csv', 'data/ecdict.csv')
 const out = argOf('--out', 'data/lexicon.tsv')
 const sqlOut = argOf('--sql', 'data/lexicon.sql')
 const tagFilter = argOf('--tag', '')
+const cmuPath = argOf('--cmu', '')
 
 /** 解析 RFC4180 CSV（支持引号、"" 转义、字段内换行），返回行数组（每行是字段数组） */
 function parseCsv(text) {
@@ -59,6 +62,58 @@ function tidy(translation) {
 }
 
 const started = Date.now()
+
+/** CMUdict（ARPAbet）→ IPA（美音）。重音记号放在音节首，音节首最多取 3 个辅音且必须是合法起首辅音簇。 */
+const ONSETS = new Set(['pr','br','tr','dr','kr','ɡr','fr','vr','θr','ʃr','pl','bl','kl','ɡl','fl','sl',
+  'sp','st','sk','sm','sn','sw','tw','kw','dw','pj','bj','fj','vj','mj','kj','ɡj','hj','tj','dj','nj','lj',
+  'spl','spr','str','skr','skw','spj','stj','skj'])
+const ARPA_VOWELS = new Set(['AA','AE','AH','AO','AW','AY','EH','ER','EY','IH','IY','OW','OY','UH','UW'])
+const ARPA = {AA:'ɑ',AE:'æ',AH:'ʌ',AO:'ɔ',AW:'aʊ',AY:'aɪ',EH:'e',ER:'ɜ',EY:'eɪ',IH:'ɪ',IY:'i',OW:'oʊ',OY:'ɔɪ',UH:'ʊ',UW:'u',
+  B:'b',CH:'tʃ',D:'d',DH:'ð',F:'f',G:'ɡ',HH:'h',JH:'dʒ',K:'k',L:'l',M:'m',N:'n',NG:'ŋ',P:'p',R:'r',S:'s',SH:'ʃ',T:'t',TH:'θ',V:'v',W:'w',Y:'j',Z:'z',ZH:'ʒ'}
+
+function arpaToIpa(phones) {
+  let out = '', onset = '', first = true
+  for (const p of phones) {
+    const m = /^([A-Z]+)([0-2])?$/.exec(p)
+    if (!m || !(m[1] in ARPA)) return null
+    const base = m[1], stress = m[2]
+    if (!ARPA_VOWELS.has(base)) { onset += ARPA[base]; continue }
+    let v = ARPA[base]
+    if (base === 'AH' && stress === '0') v = 'ə'
+    if (base === 'ER') v = stress === '0' ? 'ɚ' : 'ɝ'
+    let head = onset, coda = ''
+    if (!first && head.length) {           // 前面的辅音簇：能当音节首的留给重音音节，其余归前一音节
+      const chars = [...head]
+      let take = 0
+      for (let n = Math.min(3, chars.length); n >= 1; n--) {
+        if (ONSETS.has(chars.slice(chars.length - n).join('')) || n === 1) { take = n; break }
+      }
+      coda = chars.slice(0, chars.length - take).join('')
+      head = chars.slice(chars.length - take).join('')
+    }
+    out += coda + (stress === '1' ? 'ˈ' : stress === '2' ? 'ˌ' : '') + head + v
+    onset = ''
+    first = false
+  }
+  return '/' + out + onset + '/'
+}
+
+/** CMUdict：小写单词 → IPA 字符串；只收单词条目，多词短语与带数字的不管 */
+const cmu = new Map()
+if (cmuPath) {
+  let lines = 0
+  for (const line of readFileSync(cmuPath, 'utf8').split(/\r?\n/)) {
+    if (!line || line.startsWith(';;;')) continue
+    const m = /^(\S+)\s+(.+)$/.exec(line)
+    if (!m) continue
+    const w = m[1].replace(/\(\d+\)$/, '').toLowerCase()
+    if (cmu.has(w) || /\s/.test(w)) continue
+    const ipa = arpaToIpa(m[2].trim().split(/\s+/))
+    if (ipa) { cmu.set(w, ipa); lines++ }
+  }
+  console.log(`CMUdict ${lines} 个单词的音标已就绪，用时 ${Date.now() - started}ms`)
+}
+
 const text = readFileSync(csv, 'utf8')
 console.log(`读取 ${(text.length / 1048576).toFixed(1)} MB，用时 ${Date.now() - started}ms`)
 
@@ -75,7 +130,7 @@ for (const k of ['word', 'translation']) {
 }
 
 const byKey = new Map()
-let noMeaning = 0, nonAscii = 0, skipped = 0, filtered = 0, seededSkips = 0
+let noMeaning = 0, nonAscii = 0, skipped = 0, filtered = 0, seededSkips = 0, fromCmu = 0
 for (const r of rows) {
   const raw = (r[I.word] || '').trim()
   if (!raw) continue
@@ -89,8 +144,12 @@ for (const r of rows) {
   if (tagFilter && !tag.split(/\s+/).includes(tagFilter)) { filtered++; continue }
   const meaning = tidy(translation)
   if (!meaning) { noMeaning++; continue }
-  const ipa0 = (r[I.phonetic] || '').trim()
-  const ipa = ipa0 ? (ipa0.startsWith('/') ? ipa0 : `/${ipa0}/`) : ''
+  let ipa0 = (r[I.phonetic] || '').trim()
+  let ipa = ipa0 ? (ipa0.startsWith('/') ? ipa0 : `/${ipa0}/`) : ''
+  if (!ipa && cmu.size) {                 // 没有音标时用 CMUdict 补（只补单个单词）
+    const hit = cmu.get(raw.toLowerCase())
+    if (hit) { ipa = hit; fromCmu++ }
+  }
   const rank = (Number(r[I.bnc]) || 1e9) + (Number(r[I.frq]) || 1e9)
   const score = (r[I.oxford] === '1' ? 4 : 0) + (Number(r[I.collins]) > 0 ? 2 : 0) + (tag ? 1 : 0) - rank / 1e7
   // 词形变化：ECDICT 用 p:过去式/d:过去分词/i:现在分词/3:三单/s:复数/r:比较级/t:最高级
@@ -132,6 +191,6 @@ if (sqlOut) {
   await new Promise(r => sq.end(r))
 }
 
-console.log(`CSV 数据行 ${rows.length}，去重后 ${list.length} 个词（带音标 ${withIpa}、带词形变化 ${withForms}）`)
+console.log(`CSV 数据行 ${rows.length}，去重后 ${list.length} 个词（带音标 ${withIpa}、带词形变化 ${withForms}${fromCmu ? `，其中 ${fromCmu} 个音标来自 CMUdict` : ''}）`)
 console.log(`跳过：无中文释义 ${noMeaning}、非 ASCII ${nonAscii}、词缀/超长/纯数字 ${skipped}、示例词已内置 ${seededSkips}、标签过滤 ${filtered}`)
 console.log(`→ ${out}${sqlOut ? `\n→ ${sqlOut}` : ''}，总用时 ${Date.now() - started}ms`)
