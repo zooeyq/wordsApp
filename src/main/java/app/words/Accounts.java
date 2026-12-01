@@ -61,6 +61,6 @@ public class Accounts {
  @GetMapping("/setup") public Object setup(){return Map.of("first",db.queryForObject("select count(*) from account",Integer.class)==0,"localMail",System.getenv("WORDS_SMTP_HOST")==null);}
  @PostMapping("/admin/invite") public Object invite(HttpServletRequest r){admin(r);return Map.of("code",token(null,"invite",48));}
  @GetMapping("/admin") public Object users(HttpServletRequest r){admin(r);return Map.of("users",db.queryForList("select id,email,enabled,verified from account order by id"),"open",db.queryForObject("select registration from settings where id=1",Boolean.class));}
- @PostMapping("/admin/registration") public void registration(@RequestBody Map<String,Boolean> m,HttpServletRequest r){admin(r);db.update("update settings set registration=? where id=1",m.get("open"));}
+ @PostMapping("/admin/registration") public void registration(@RequestBody Map<String,Boolean> m,HttpServletRequest r){admin(r);db.update("update settings set registration=? where id=1",Boolean.TRUE.equals(m.get("open")));}
  @PostMapping("/admin/user/{id}") public void enable(@PathVariable long id,@RequestBody Map<String,Boolean> m,HttpServletRequest r){admin(r);db.update("update account set enabled=?,rev=rev+1 where id=? and admin=false",m.get("enabled"),id);}
 }

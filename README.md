@@ -2,6 +2,21 @@
 
 本地开发使用 Java 21、Spring Boot 3.5、H2，以及 Vue 3、TypeScript 和 Vite。项目根目录是 Maven 后端，frontend 是独立的 npm 工程。
 
+## 界面
+
+首页：左边是词表与示例词，右边是打印出来的 A4 默写纸预览。
+
+![首页](docs/home.png)
+
+词表页：每个词带音标、中文释义和词形变化（过去式 / 过去分词 / 现在分词 / 三单 / 复数）。
+
+![词表](docs/list.png)
+
+手机宽度（打印走 A4，手机上主要用拍照导入和核对）。
+
+<img src="docs/mobile.png" width="330" alt="手机宽度下的首页">
+
+
 ## Windows 试用
 
 安装 JDK 21、Maven 和 Node.js 22.12+ 或 24。双击 start-wordsApp.cmd，保留两个窗口，打开 http://127.0.0.1:5173 。第一个注册并验证的用户可管理邀请。本地邮件记录在 data/mailbox.txt。示例词表允许访客预览与打印。
@@ -41,6 +56,14 @@ scripts\import-lexicon.cmd        :: 导入前先停掉后端，H2 同一时刻�
 
 `lexicon.exchange` 存 ECDICT 原样的词形变化串，形如 `i:going/p:went/d:gone/3:goes`（p 过去式、d 过去分词、i 现在分词、3 三单、s 复数、r 比较级、t 最高级），由前端 `formsOf()` 转成「过去式 went · 过去分词 gone」显示。老库升级时 `schema.sql` 里的 `alter table ... add column if not exists exchange` 会自动补列。
 
+## 测试
+
+后端 `mvn test` 会起一个内存 H2 跑 10 个测试：PBKDF2 派生与校验、项目根目录解析（`AccountsTest`），以及接口冒烟与鉴权边界（`ApiTest`：`/api/setup`、`/api/sample`、未登录访问 `/api/me`、`/api/lists`、`/api/import`、`/api/lookup`、`/api/admin*`）。测试不碰 `data/words.mv.db`，也不会写 `data/mailbox.txt`。前端在 `frontend` 目录跑 `npm run build`，其中 `vue-tsc --noEmit` 做类型检查。
+
 ## 构建与部署
 
 根目录执行 `mvn package` 生成后端 JAR；frontend 执行 `npm run build` 做类型检查并生成 dist。部署时由静态服务器提供 frontend/dist，并将同域 /api/ 原样反向代理给 Spring Boot。后端工作目录应包含 scripts 和持久化的 data 目录。多人使用前配置 HTTPS 和 SMTP，先在受控环境创建站主。内置示例词库用于体验，完整的 ECDICT 词库按上面的步骤导入。
+
+代码以 MIT License 发布（`LICENSE`）。词库数据的许可见上文「词库」一节。
+
+H2 同一时刻只允许一个进程写库，所以用 DBeaver/H2 Console 连库前要先停掉后端。临时想边跑边看库，可以 `set WORDS_AUTO_SERVER=TRUE` 再启动，连接串用 `jdbc:h2:file:./data/words;AUTO_SERVER=TRUE`（用户名留空）。`data/` 里的中间文件（`ecdict.excel.csv`、`lexicon.excel.csv`、`lexicon.sql` 约 170 MB）随时可以删，运行 `scripts\clean-data.cmd` 清理，加 `clean-data.cmd backups` 连 `words.before-*.mv.db` 一起删。
