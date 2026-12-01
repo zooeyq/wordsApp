@@ -20,6 +20,22 @@ public class Accounts {
  final Map<String,Deque<Long>> attempts=new HashMap<>();
  Accounts(JdbcTemplate db){this.db=db;}
  static ResponseStatusException bad(String m){return new ResponseStatusException(HttpStatus.BAD_REQUEST,m);}
+ /** 项目根目录：找含 scripts/ 的那一层。先看 jar/classes 所在目录（Spring Boot 的 ApplicationHome 在 fat jar 里也准），
+   *  再从当前目录往上找，都没有就用当前目录。 */ 
+ static Path base(){
+  var cwd=Path.of("").toAbsolutePath();
+  try{var dir=new org.springframework.boot.system.ApplicationHome(Accounts.class).getDir().toPath();
+   for(int i=0;i<4&&dir!=null;i++,dir=dir.getParent())if(Files.isDirectory(dir.resolve("scripts")))return dir;
+  }catch(Exception ignored){}
+  for(var dir=cwd;dir!=null;dir=dir.getParent())if(Files.isDirectory(dir.resolve("scripts")))return dir;
+  return cwd;
+ }
+ /** 相对于项目根目录的资源路径（scripts/ocr.ps1、data/mailbox.txt…），与启动时的工作目录无关。 */
+ static Path resource(String... parts){
+  var rel=Path.of(String.join("/",parts));
+  var rooted=base().resolve(rel);
+  return Files.exists(rooted)?rooted:Path.of("").toAbsolutePath().resolve(rel);
+ }
  static String field(Map<String,String> m,String k,int max){String v=m.getOrDefault(k,"").strip();if(v.isEmpty()||v.length()>max)throw bad("请检查输入内容");return v;}
  String nonce(){byte[] b=new byte[32];random.nextBytes(b);return HexFormat.of().formatHex(b);}
  String hash(String pw,String salt){try{var spec=new PBEKeySpec(pw.toCharArray(),HexFormat.of().parseHex(salt),210000,256);return salt+":"+HexFormat.of().formatHex(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded());}catch(Exception e){throw new IllegalStateException(e);}}
@@ -31,8 +47,8 @@ public class Accounts {
  String token(Long uid,String purpose,int hours){String t=nonce();db.update("insert into token values(?,?,?,DATEADD('HOUR',?,CURRENT_TIMESTAMP))",t,uid,purpose,hours);return t;}
  Long consume(String t,String purpose){var rows=db.queryForList("select uid from token where code=? and purpose=? and expires>CURRENT_TIMESTAMP for update",t,purpose);if(rows.isEmpty())throw bad("凭证无效或已过期");db.update("delete from token where code=?",t);return (Long)rows.get(0).get("UID");}
  void deliver(String email,String t,String action){String body=action+"验证码（一次有效）："+t;
- try{if(System.getenv("WORDS_SMTP_HOST")!=null){var p=new ProcessBuilder("python","-X","utf8","scripts/mail.py").redirectError(ProcessBuilder.Redirect.INHERIT).start();try(var w=p.outputWriter(java.nio.charset.StandardCharsets.UTF_8)){w.write(email+"\n"+body);}if(!p.waitFor(25,java.util.concurrent.TimeUnit.SECONDS)||p.exitValue()!=0){p.destroyForcibly();throw new Exception();}}
- else {var f=Path.of("data/mailbox.txt");Files.createDirectories(f.getParent());Files.writeString(f,Instant.now()+" "+email+" "+body+"\n",StandardOpenOption.CREATE,StandardOpenOption.APPEND);}}catch(Exception e){throw bad("邮件投递失败，请联系站主");}}
+ try{if(System.getenv("WORDS_SMTP_HOST")!=null){var p=new ProcessBuilder("python","-X","utf8",resource("scripts","mail.py").toString()).redirectError(ProcessBuilder.Redirect.INHERIT).start();try(var w=p.outputWriter(java.nio.charset.StandardCharsets.UTF_8)){w.write(email+"\n"+body);}if(!p.waitFor(25,java.util.concurrent.TimeUnit.SECONDS)||p.exitValue()!=0){p.destroyForcibly();throw new Exception();}}
+ else {var f=resource("data","mailbox.txt");Files.createDirectories(f.getParent());Files.writeString(f,Instant.now()+" "+email+" "+body+"\n",StandardOpenOption.CREATE,StandardOpenOption.APPEND);}}catch(Exception e){throw bad("邮件投递失败，请联系站主");}}
  @PostMapping("/register") @Transactional public void register(@RequestBody Map<String,String> m,HttpServletRequest r){limit(r.getRemoteAddr());boolean open=db.queryForObject("select registration from settings where id=1 for update",Boolean.class);if(!open)throw bad("注册已暂停");String email=field(m,"email",254).toLowerCase(Locale.ROOT);if(!email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"))throw bad("邮箱格式有误");boolean first=db.queryForObject("select count(*) from account",Integer.class)==0;if(!first)consume(m.get("invite"),"invite");db.update("insert into account(email,hash,admin) values(?,?,?)",email,newHash(m.getOrDefault("password","")),first);long id=db.queryForObject("select id from account where email=?",Long.class,email);deliver(email,token(id,"verify",24),"激活账号");}
  @PostMapping("/verify") @Transactional public void verify(@RequestBody Map<String,String> m){db.update("update account set verified=true where id=?",consume(m.get("code"),"verify"));}
  @PostMapping("/recover") @Transactional public void recover(@RequestBody Map<String,String> m,HttpServletRequest r){limit(r.getRemoteAddr());var rows=db.queryForList("select id,email,verified from account where email=? and enabled=true",field(m,"email",254).toLowerCase(Locale.ROOT));if(!rows.isEmpty()){var u=rows.get(0);boolean v=(boolean)u.get("VERIFIED");deliver((String)u.get("EMAIL"),token((Long)u.get("ID"),v?"reset":"verify",1),v?"重置密码":"激活账号");}}
