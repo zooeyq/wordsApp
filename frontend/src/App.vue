@@ -84,18 +84,18 @@ function toggleMode(key:string){const on=modes.value.includes(key);modes.value=o
   <button class="brand" @click="home" aria-label="回到我的词表"><i>W</i> 词笺 <small>wordsApp</small></button>
   <nav>
     <button :class="{active:page!=='find'}" @click="home">
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3 3.6h10M3 8h10M3 12.4h6"/></svg>
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3 3.6h10M3 8h10M3 12.4h6"/></svg>
       我的词表
     </button>
     <button :class="{active:page==='find'}" @click="page='find'">
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.2"/><path d="M10.3 10.3 13.6 13.6"/></svg>
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.2"/><path d="M10.3 10.3 13.6 13.6"/></svg>
       查找单词
     </button>
   </nav>
   <button id="account" @click="show('账号')">
     <span class="avatar">
       <template v-if="user">{{initial}}</template>
-      <svg v-else width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="6" r="2.6"/><path d="M3.4 13.1c.9-2.1 2.6-3.1 4.6-3.1s3.7 1 4.6 3.1"/></svg>
+      <svg v-else aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="6" r="2.6"/><path d="M3.4 13.1c.9-2.1 2.6-3.1 4.6-3.1s3.7 1 4.6 3.1"/></svg>
     </span>
     {{user?'我的账号':'登录 / 注册'}}
   </button>
@@ -112,12 +112,12 @@ function toggleMode(key:string){const on=modes.value.includes(key);modes.value=o
       </div>
       <div class="actions">
         <button @click="run(()=>openPrint())">
-          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 6V2.6h6.8V6"/><rect x="2.4" y="6" width="11.2" height="5.4" rx="1.2"/><path d="M4.6 9.4h6.8v4H4.6z"/></svg>
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 6V2.6h6.8V6"/><rect x="2.4" y="6" width="11.2" height="5.4" rx="1.2"/><path d="M4.6 9.4h6.8v4H4.6z"/></svg>
           打印
         </button>
         <button @click="privatePanel('新建词表')">新建词表</button>
         <button class="primary" @click="privatePanel('导入单词')">
-          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 3.4v9.2M3.4 8h9.2"/></svg>
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 3.4v9.2M3.4 8h9.2"/></svg>
           导入单词
         </button>
       </div>
@@ -129,7 +129,7 @@ function toggleMode(key:string){const on=modes.value.includes(key);modes.value=o
           <button class="book" v-for="b in collection" :key="b.ID" @click="run(()=>open(b))">
             <strong>{{b.NAME}}</strong>
             <span>{{b.TOTAL}} 个单词
-              <svg class="arrow" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.6 10.4 8 6 12.4"/></svg>
+              <svg aria-hidden="true" class="arrow" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.6 10.4 8 6 12.4"/></svg>
             </span>
           </button>
           <p class="empty" v-if="!collection.length">还没有词表，拍一张单词页开始，或者先新建一本。<br><button class="primary" @click="privatePanel('导入单词')">导入单词</button></p>
@@ -146,7 +146,7 @@ function toggleMode(key:string){const on=modes.value.includes(key);modes.value=o
           <div class="sheet-head"><b>默写纸</b><span>中译英</span></div>
           <div class="sheet-cols"><p class="sheet-q" v-for="(e,i) in preview" :key="i"><span>{{i+1}}. {{e.MEANING}}</span><i></i></p></div>
         </figure>
-        <p class="caption">示例词表 · A4 纵向 · 三列</p>
+        <p class="caption">示例词表，A4 纵向三列</p>
       </div>
     </div>
   </template>
@@ -155,7 +155,7 @@ function toggleMode(key:string){const on=modes.value.includes(key);modes.value=o
     <div class="pagehead">
       <div>
         <p class="crumb" v-if="page==='list'"><button @click="home">
-          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12.4 8H3.6M7 4.6 3.6 8 7 11.4"/></svg>
+          <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12.4 8H3.6M7 4.6 3.6 8 7 11.4"/></svg>
           我的词表</button></p>
         <h1>{{page==='find'?'查找单词':active?.NAME}}</h1>
         <p class="lede" v-if="page==='list'">{{listTotal}} 个单词{{active?.ID?'':' · 示例词表，登录后可建立自己的词表'}}</p>
@@ -166,13 +166,13 @@ function toggleMode(key:string){const on=modes.value.includes(key);modes.value=o
           <button @click="name=active.NAME;show('管理词表')">管理词表</button>
         </template>
         <button class="primary" @click="run(()=>openPrint(active?.ID))">
-          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 6V2.6h6.8V6"/><rect x="2.4" y="6" width="11.2" height="5.4" rx="1.2"/><path d="M4.6 9.4h6.8v4H4.6z"/></svg>
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 6V2.6h6.8V6"/><rect x="2.4" y="6" width="11.2" height="5.4" rx="1.2"/><path d="M4.6 9.4h6.8v4H4.6z"/></svg>
           打印试题
         </button>
       </div>
     </div>
     <div class="search" v-if="page==='find'">
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4.2"/><path d="M10.3 10.3 13.6 13.6"/></svg>
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4.2"/><path d="M10.3 10.3 13.6 13.6"/></svg>
       <input v-model="query" placeholder="输入英文单词" aria-label="查找单词" autofocus>
     </div>
     <p class="findmeta" v-if="page==='find'&&query.trim()">{{findTotal}} 个匹配<template v-if="findTotal>results.length">，只显示前 {{results.length}} 条，再输入几个字母缩小范围</template></p>
@@ -199,7 +199,7 @@ function toggleMode(key:string){const on=modes.value.includes(key);modes.value=o
   <div class="dialoghead">
     <h2>{{panel}}</h2>
     <button class="icon-btn" aria-label="关闭" @click="close">
-      <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
     </button>
   </div>
   <div class="dialogbody">
