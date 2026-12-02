@@ -2,6 +2,8 @@ export interface User { ID:number; EMAIL:string; ADMIN:boolean }
 export interface Book { ID:number; NAME:string; TOTAL:number }
 export interface Entry { ID:number; WORD:string; IPA:string; MEANING:string; SOURCE:string; EXCHANGE?:string; NAME?:string }
 export interface Draft { word:string; ipa:string; meaning:string; source:string; exchange?:string }
+/** GET /api/lists/{id} 的分页结果；size=0 表示「整本一次拉完」（打印用） */
+export interface Page { total:number; page:number; size:number; pages:number; items:Entry[] }
 export async function api<T=void>(path:string,data?:unknown,method=data===undefined?'GET':'POST'):Promise<T>{
  const form=data instanceof FormData;
  const response=await fetch('/api/'+path,{method,credentials:'same-origin',headers:form?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:form?data:JSON.stringify(data)});

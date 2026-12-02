@@ -25,7 +25,13 @@ public class Notebook {
  @Bean ApplicationRunner seed(){return args->{try(var in=new BufferedReader(new InputStreamReader(new ClassPathResource("sample.tsv").getInputStream(),java.nio.charset.StandardCharsets.UTF_8))){for(String line:in.lines().toList()){var c=line.split("\\t");if(db.queryForObject("select count(*) from lexicon where word=?",Integer.class,c[0])==0)db.update("insert into lexicon(word,ipa,meaning,source,exchange) values(?,?,?,?,?)",c[0],c[1],c[2],"内置示例",c.length>3?c[3]:"");}}};}
  @GetMapping("/sample") public Object sample(){return db.queryForList("select word,ipa,meaning,source,exchange from lexicon where source='内置示例' order by word limit 12");}
  @GetMapping("/lists") public Object lists(HttpServletRequest r){return db.queryForList("select l.id,l.name,count(e.id) as total from lists l left join entries e on e.lid=l.id where l.uid=? group by l.id,l.name order by l.id desc",uid(r));}
- @GetMapping("/lists/{id}") public Object list(@PathVariable long id,HttpServletRequest r){own(id,uid(r));return db.queryForList("select * from entries where lid=? order by id",id);}
+ @GetMapping("/lists/{id}") public Object list(@PathVariable long id,@RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="100") int size,HttpServletRequest r){own(id,uid(r));
+  int total=db.queryForObject("select count(*) from entries where lid=?",Integer.class,id);
+  int per=size<=0?Math.max(total,1):Math.min(size,1000);
+  int pages=Math.max(1,(total+per-1)/per);
+  int cur=Math.max(1,Math.min(page,pages));
+  var items=size<=0?db.queryForList("select * from entries where lid=? order by id",id):db.queryForList("select * from entries where lid=? order by id limit ? offset ?",id,per,(cur-1)*per);
+  return Map.of("total",total,"page",cur,"size",per,"pages",pages,"items",items);}
  @PostMapping("/lists/{id}/rename") public void rename(@PathVariable long id,@RequestBody Map<String,String> m,HttpServletRequest r){own(id,uid(r));db.update("update lists set name=? where id=?",field(m,"name",100),id);}
  @DeleteMapping("/lists/{id}") public void delete(@PathVariable long id,HttpServletRequest r){own(id,uid(r));db.update("delete from lists where id=?",id);}
  @DeleteMapping("/lists/{id}/entries/{entry}") public void remove(@PathVariable long id,@PathVariable long entry,HttpServletRequest r){own(id,uid(r));db.update("delete from entries where lid=? and id=?",id,entry);}

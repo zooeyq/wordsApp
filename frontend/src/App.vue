@@ -2,11 +2,13 @@
 import {ref,computed,onMounted,watch} from 'vue'
 import AccountPanel from './AccountPanel.vue'
 import ImportPanel from './ImportPanel.vue'
-import {api,formsOf,type Book,type Entry,type User} from './api'
+import {api,formsOf,type Book,type Entry,type Page,type User} from './api'
 
+const PAGE_SIZE=100
 const user=ref<User|null>(null),books=ref<Book[]>([]),samples=ref<Entry[]>([]),rows=ref<Entry[]>([]),active=ref<Book|null>(null),page=ref<'home'|'list'|'find'>('home')
 const dialog=ref<HTMLDialogElement>(),panel=ref(''),notice=ref(''),name=ref(''),query=ref(''),results=ref<Entry[]>([]),edited=ref<Entry>(),busy=ref(false),bad=ref(false)
 const picked=ref<number[]>([]),modes=ref<string[]>(['zh']),printRows=ref<Record<number,Entry[]>>({})
+const listTotal=ref(0),pageNo=ref(1),pagePages=ref(1)
 const MODES=[{key:'zh',label:'中译英',hint:'只印中文释义'},{key:'en',label:'英译中',hint:'只印英文单词'},{key:'all',label:'词表',hint:'单词 + 音标 + 释义 + 变形'}]
 const MODE_LABEL:Record<string,string>={zh:'中译英',en:'英译中',all:'词表'}
 
@@ -29,8 +31,19 @@ async function run(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;no
 async function refresh(){books.value=user.value?await api<Book[]>('lists'):[]}
 async function init(){try{user.value=await api<User>('me')}catch(e){if((e as {status?:number}).status!==401)throw e;user.value=null}samples.value=await api('sample');await refresh();home()}
 onMounted(()=>run(async()=>{await init()}))
-function home(){page.value='home';active.value=null;rows.value=[]}
-async function open(b:Book){const entries=b.ID?await api<Entry[]>('lists/'+b.ID):samples.value;active.value=b;rows.value=entries;page.value='list'}
+function home(){page.value='home';active.value=null;rows.value=[];listTotal.value=0;pageNo.value=1;pagePages.value=1}
+async function loadPage(b:Book,n=1){
+  if(!b.ID){
+    const total=samples.value.length,pages=Math.max(1,Math.ceil(total/PAGE_SIZE)),cur=Math.min(Math.max(1,n),pages)
+    rows.value=samples.value.slice((cur-1)*PAGE_SIZE,cur*PAGE_SIZE)
+    listTotal.value=total;pageNo.value=cur;pagePages.value=pages
+    return
+  }
+  const r=await api<Page>('lists/'+b.ID+'?page='+n+'&size='+PAGE_SIZE)
+  rows.value=r.items;listTotal.value=r.total;pageNo.value=r.page;pagePages.value=r.pages
+}
+async function open(b:Book){active.value=b;page.value='list';await loadPage(b,1)}
+async function goPage(n:number){if(!active.value||n<1||n>pagePages.value)return;await loadPage(active.value,n)}
 function show(which:string){notice.value='';panel.value=which;dialog.value?.showModal();dialog.value?.focus()}
 function close(){dialog.value?.close();panel.value=''}
 function privatePanel(which:string){name.value='';show(user.value?which:'账号')}
@@ -42,7 +55,7 @@ async function editWord(remove=false){let e=edited.value!,id=active.value!.ID;if
 let request=0;async function search(){const n=++request;let x=user.value?await api<Entry[]>('search?q='+encodeURIComponent(query.value)):samples.value.filter(e=>e.WORD.toLowerCase().includes(query.value.toLowerCase()));if(n===request)results.value=x}
 watch([query,page],()=>{if(page.value==='find')search().catch(report)})
 function print(){close();window.print()}
-async function entriesFor(b:Book){const seen=printRows.value[b.ID];if(seen)return seen;const list=b.ID?await api<Entry[]>('lists/'+b.ID):samples.value;printRows.value={...printRows.value,[b.ID]:list};return list}
+async function entriesFor(b:Book){const seen=printRows.value[b.ID];if(seen)return seen;const list=b.ID?(await api<Page>('lists/'+b.ID+'?size=0')).items:samples.value;printRows.value={...printRows.value,[b.ID]:list};return list}
 async function openPrint(id?:number){
   picked.value=id!=null?[id]:collection.value.map(b=>b.ID)
   modes.value=['zh']
@@ -132,7 +145,7 @@ function toggleMode(key:string){const on=modes.value.includes(key);modes.value=o
           <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12.4 8H3.6M7 4.6 3.6 8 7 11.4"/></svg>
           我的词表</button></p>
         <h1>{{page==='find'?'查找单词':active?.NAME}}</h1>
-        <p class="lede" v-if="page==='list'">{{rows.length}} 个单词{{active?.ID?'':' · 示例词表，登录后可建立自己的词表'}}</p>
+        <p class="lede" v-if="page==='list'">{{listTotal}} 个单词{{active?.ID?'':' · 示例词表，登录后可建立自己的词表'}}</p>
       </div>
       <div class="actions" v-if="page==='list'">
         <template v-if="active?.ID">
@@ -160,6 +173,11 @@ function toggleMode(key:string){const on=modes.value.includes(key);modes.value=o
         <template v-if="page==='find'">没有找到「{{query}}」。<br>换一个拼写，或到词表里导入它。</template>
         <template v-else>这张词表还是空的。<br><button class="primary" v-if="active?.ID" @click="privatePanel('导入单词')">导入单词</button></template>
       </p>
+    </div>
+    <div class="pager" v-if="page==='list'&&pagePages>1">
+      <button :disabled="pageNo<=1||busy" @click="run(()=>goPage(pageNo-1))">上一页</button>
+      <p>第 <b>{{pageNo}}</b> / {{pagePages}} 页<span class="count">共 {{listTotal}} 个词</span></p>
+      <button :disabled="pageNo>=pagePages||busy" @click="run(()=>goPage(pageNo+1))">下一页</button>
     </div>
   </template>
 </main>
