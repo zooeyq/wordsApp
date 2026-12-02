@@ -42,13 +42,23 @@ async function loadPage(b:Book,n=1){
   const r=await api<Page>('lists/'+b.ID+'?page='+n+'&size='+PAGE_SIZE)
   rows.value=r.items;listTotal.value=r.total;pageNo.value=r.page;pagePages.value=r.pages
 }
-async function open(b:Book){active.value=b;page.value='list';await loadPage(b,1)}
+async function open(b:Book,n=1){
+  active.value=b;page.value='list'
+  rows.value=[];listTotal.value=0;pageNo.value=1;pagePages.value=1
+  await loadPage(b,n)
+}
 async function goPage(n:number){if(!active.value||n<1||n>pagePages.value)return;await loadPage(active.value,n)}
 function show(which:string){notice.value='';panel.value=which;dialog.value?.showModal();dialog.value?.focus()}
 function close(){dialog.value?.close();panel.value=''}
 function privatePanel(which:string){name.value='';show(user.value?which:'账号')}
 async function changed(){close();await run(init)}
-async function saved(id:number,message:string){close();await refresh();await open(books.value.find(x=>x.ID===id)!);bad.value=false;notice.value=message}
+/** 保存后回到这张词表：编辑留在原页，导入跳到末页（新词按 id 升序排在最后） */
+async function saved(id:number,message:string,last=false){
+  const was=page.value==='list'&&active.value?.ID===id?pageNo.value:1
+  close();await refresh()
+  await open(books.value.find(x=>x.ID===id)!,last?1_000_000:was)
+  bad.value=false;notice.value=message
+}
 async function saveName(){if(!name.value.trim())return;if(panel.value==='新建词表'){const v=await api<{id:number}>('import',{name:name.value,items:[]});return saved(v.id,'词表已保存')}let id=active.value!.ID;await api('lists/'+id+'/rename',{name:name.value});await saved(id,'词表已重命名')}
 async function removeBook(){if(!confirm('删除整张词表及其中的单词？'))return;await api('lists/'+active.value!.ID,undefined,'DELETE');close();await refresh();home()}
 async function editWord(remove=false){let e=edited.value!,id=active.value!.ID;if(remove&&!confirm('从当前词表移除这个词？'))return;await api('lists/'+id+'/entries/'+e.ID,remove?undefined:{word:e.WORD,ipa:e.IPA,meaning:e.MEANING,exchange:e.EXCHANGE},remove?'DELETE':'PUT');await saved(id,remove?'已移除':'已保存')}
@@ -192,7 +202,7 @@ function toggleMode(key:string){const on=modes.value.includes(key);modes.value=o
   <div class="dialogbody">
     <p class="flash" :class="{bad}" v-if="notice" :role="bad?'alert':'status'">{{notice}}</p>
     <AccountPanel v-if="panel==='账号'" :user="user" @changed="changed"/>
-    <ImportPanel v-if="panel==='导入单词'" :books="books" :selected="active?.ID||null" @saved="(id,msg)=>run(()=>saved(id,msg))"/>
+    <ImportPanel v-if="panel==='导入单词'" :books="books" :selected="active?.ID||null" @saved="(id,msg,last)=>run(()=>saved(id,msg,last))"/>
     <form v-if="['管理词表','新建词表'].includes(panel)" @submit.prevent="run(saveName)">
       <label>词表名称<input required maxlength="100" v-model="name"></label>
       <div class="saved-actions"><button class="primary">保存</button><button type="button" class="danger" v-if="panel==='管理词表'" @click="run(removeBook)">删除词表</button></div>

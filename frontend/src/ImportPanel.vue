@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import {api,formsOf,type Book,type Draft} from './api'
-const props=defineProps<{books:Book[],selected:number|null}>(),emit=defineEmits<{saved:[id:number,summary:string]}>()
+const props=defineProps<{books:Book[],selected:number|null}>(),emit=defineEmits<{saved:[id:number,summary:string,last?:boolean]}>()
 const target=ref(props.selected??0),name=ref(''),raw=ref(''),items=ref<Draft[]|null>(null),busy=ref(false),error=ref(''),progress=ref('')
 const ocr=ref<{engine:string,english:boolean}|null>(null)
 /** 核对清单里还没释义的词数，显示在总数后面 */
@@ -76,5 +76,22 @@ function split(i:number){
   if(words.length<2)return
   items.value!.splice(i,1,...words.map(w=>({word:w,ipa:'',meaning:'',source:'手动录入'})))
 }
-async function save(){const v=await api<{id:number,added:number,duplicates:number,pending:number,skipped:number}>('import',{listId:target.value||null,name:name.value,items:items.value?.filter(e=>e.word.trim())});const parts=[`新增 ${v.added}`];if(v.duplicates)parts.push(`重复 ${v.duplicates}`);if(v.pending)parts.push(`待补全 ${v.pending}`);if(v.skipped)parts.push(`跳过空行 ${v.skipped}`);emit('saved',v.id,parts.join('，'))}
+/** 一次提交最多 500 条（后端硬上限 1000），超出就分批串行提交，免得粘一整本词表直接报错 */
+async function save(){
+  const all=(items.value??[]).filter(e=>e.word.trim())
+  if(!all.length)throw Error('没有可保存的词')
+  const CHUNK=500
+  let id=target.value,added=0,duplicates=0,pending=0,skipped=0
+  for(let i=0;i<all.length;i+=CHUNK){
+    const batch=all.slice(i,i+CHUNK)
+    progress.value=all.length>CHUNK?`保存中 ${i+batch.length}/${all.length}…`:''
+    const v=await api<{id:number,added:number,duplicates:number,pending:number,skipped:number}>('import',{listId:id||null,name:id?'':name.value,items:batch})
+    id=v.id;added+=v.added;duplicates+=v.duplicates;pending+=v.pending;skipped+=v.skipped
+  }
+  const parts=[`新增 ${added}`]
+  if(duplicates)parts.push(`重复 ${duplicates}`)
+  if(pending)parts.push(`待补全 ${pending}`)
+  if(skipped)parts.push(`跳过空行 ${skipped}`)
+  emit('saved',id,parts.join('，'),true)
+}
 </script><template><fieldset :disabled="busy"><template v-if="!items"><label>拍照或选择照片<input type="file" accept="image/*" multiple @change="photo"></label><p class="ocr-hint" v-if="ocr&&!ocr.english">这台电脑只装了中文识别引擎（{{ocr.engine}}），英文容易认错、漏字。用管理员 PowerShell 装一次英文语言包即可解决：<code>Add-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0"</code>，装完重启服务。</p><div class="ocr-lines" v-if="lines.length"><p class="inline-note">识别到 {{lines.length}} 行，勾选的 {{lines.filter(l=>l.keep).length}} 行会导入</p><label class="ocr-line" :class="{off:!l.keep}" v-for="(l,i) in lines" :key="'l'+i"><input type="checkbox" v-model="l.keep" @change="sync"><span>{{l.text}}</span></label></div><label>单词文本<textarea v-model="raw" @input="lines=[]" placeholder="每行一个词，短语写在同一行：&#10;according to&#10;as well as&#10;bank, record, harbor"></textarea></label><label>目标词表<select v-model="target"><option :value="0">＋ 新建词表</option><option v-for="b in books" :key="b.ID" :value="b.ID">{{b.NAME}}</option></select></label><label v-if="!target">新词表名称<input v-model="name"></label><button class="primary" @click="run(lookup)">查询并核对</button></template><template v-else><p class="review-count">共 {{items.length}} 个词<template v-if="pending">，其中 {{pending}} 个待补全释义</template></p><div class="review" v-for="(e,i) in items" :key="i" @input="e.source='手动录入'"><span class="review-no">{{i+1}}</span><div class="review-fields"><input aria-label="英文" v-model="e.word"><input aria-label="音标" v-model="e.ipa" placeholder="音标"><textarea aria-label="释义" v-model="e.meaning" placeholder="待补全释义"></textarea><p class="forms" v-if="formsOf(e.exchange)">{{formsOf(e.exchange)}}</p><div class="review-foot"><small>{{e.source}}</small><span class="review-acts"><button type="button" class="link" v-if="e.word.includes(' ')" @click="split(i)">拆成 {{e.word.split(/\s+/).length}} 个词</button><button type="button" class="link" @click="items!.splice(i,1)">移除</button></span></div></div></div><button @click="items=null">返回</button><button type="button" @click="items!.push({word:'',ipa:'',meaning:'',source:'手动录入'})">＋ 再加一个词</button><button class="primary" @click="run(save)">保存到词表</button></template></fieldset><p role="status">{{busy?(progress||'处理中…'):error}}</p></template>

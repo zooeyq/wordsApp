@@ -48,7 +48,7 @@ node scripts/build-ecdict.mjs --csv data/ecdict.csv --out data/lexicon.tsv --sql
 scripts\import-lexicon.cmd        :: 导入前先停掉后端，H2 同一时刻只允许一个进程
 ```
 
-不加 `--cmu` 也能跑，只是音标会少 3.3 万个。`cmudict.dict` 是 ARPAbet（`dictionary  D IH1 K SH AH0 N EH2 R IY0`），脚本里的 `arpaToIpa()` 负责转 IPA 并把重音记号放到音节首（`/ˈdɪkʃəˌneri/`）。
+不加 `--cmu` 也能跑，只是音标会少 3.3 万个。`cmudict.dict` 是 ARPAbet（`dictionary  D IH1 K SH AH0 N EH2 R IY0`），脚本里的 `arpaToIpa()` 负责转 IPA 并把重音记号放到音节首（`/ˈdɪkʃəˌneri/`）。ECDICT 自带的音标是 ASCII 近似写法（西里尔 `ә`、撇号当重音、冒号当长音符号），`normIpa()` 会统一成标准 IPA（`/əˈbændən/`、`/kəmˈpjuːtə/`），这样两批音标在同一个列表里不会混着两种风格。
 
 `build-ecdict.mjs` 会把释义压成每词一行（多行释义取前 3 行、把 `,;，；` 统一成 `；`），按小写去重（同形多条时优先牛津核心词、柯林斯星级、考试标签与词频），并跳过 `sample.tsv` 里已经内置的 16 个词，避免与启动时种入的示例词撞主键。加 `--tag cet4` 可以只导入四级词汇。
 

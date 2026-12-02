@@ -117,6 +117,20 @@ if (cmuPath) {
 const text = readFileSync(csv, 'utf8')
 console.log(`读取 ${(text.length / 1048576).toFixed(1)} MB，用时 ${Date.now() - started}ms`)
 
+/** ECDICT 的音标是 ASCII 近似写法：西里尔 ә、撇号当重音、冒号当长音符号；统一成标准 IPA，
+    和 CMUdict 补进来的那批（ˈ / ə / ɚ）保持一致，避免同一个列表里两种风格混排 */
+function normIpa(s) {
+  return s
+    .replace(/ә/g, 'ə')      // U+04D9 西里尔 schwa → IPA ə
+    .replace(/є/g, 'ɛ')      // U+0454 西里尔 → IPA ɛ
+    .replace(/ε/g, 'ɛ')      // U+03B5 希腊 epsilon → IPA ɛ
+    .replace(/['ˊ]/g, 'ˈ')   // 撇号 / 段音符当主重音
+    .replace(/:/g, 'ː')      // 冒号当长音符号
+    .replace(/[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef\ue000-\uf8ff]/g, ' ')  // 偶尔混进来的中文与全角标点
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 const rows = parseCsv(text)
 const header = rows.shift().map(s => s.trim().toLowerCase())
 const col = name => header.indexOf(name)
@@ -144,7 +158,7 @@ for (const r of rows) {
   if (tagFilter && !tag.split(/\s+/).includes(tagFilter)) { filtered++; continue }
   const meaning = tidy(translation)
   if (!meaning) { noMeaning++; continue }
-  let ipa0 = (r[I.phonetic] || '').trim()
+  let ipa0 = normIpa(r[I.phonetic] || '')
   let ipa = ipa0 ? (ipa0.startsWith('/') ? ipa0 : `/${ipa0}/`) : ''
   if (!ipa && cmu.size) {                 // 没有音标时用 CMUdict 补（只补单个单词）
     const hit = cmu.get(raw.toLowerCase())
