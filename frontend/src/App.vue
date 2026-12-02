@@ -2,11 +2,11 @@
 import {ref,computed,onMounted,watch} from 'vue'
 import AccountPanel from './AccountPanel.vue'
 import ImportPanel from './ImportPanel.vue'
-import {api,formsOf,type Book,type Entry,type Page,type User} from './api'
+import {api,formsOf,type Book,type Entry,type Page,type Search,type User} from './api'
 
 const PAGE_SIZE=100
 const user=ref<User|null>(null),books=ref<Book[]>([]),samples=ref<Entry[]>([]),rows=ref<Entry[]>([]),active=ref<Book|null>(null),page=ref<'home'|'list'|'find'>('home')
-const dialog=ref<HTMLDialogElement>(),panel=ref(''),notice=ref(''),name=ref(''),query=ref(''),results=ref<Entry[]>([]),edited=ref<Entry>(),busy=ref(false),bad=ref(false)
+const dialog=ref<HTMLDialogElement>(),panel=ref(''),notice=ref(''),name=ref(''),query=ref(''),results=ref<Entry[]>([]),findTotal=ref(0),edited=ref<Entry>(),busy=ref(false),bad=ref(false)
 const picked=ref<number[]>([]),modes=ref<string[]>(['zh']),printRows=ref<Record<number,Entry[]>>({})
 const listTotal=ref(0),pageNo=ref(1),pagePages=ref(1)
 const MODES=[{key:'zh',label:'中译英',hint:'只印中文释义'},{key:'en',label:'英译中',hint:'只印英文单词'},{key:'all',label:'词表',hint:'单词 + 音标 + 释义 + 变形'}]
@@ -23,8 +23,11 @@ const sections=computed(()=>{
   for(const b of pickedLists.value)for(const m of MODES)if(modes.value.includes(m.key))out.push({key:b.ID+'-'+m.key,name:b.NAME,mode:m.key,items:printRows.value[b.ID]??[]})
   return out
 })
-const previewSheet=computed(()=>sections.value[0]??null)
-const summary=computed(()=>sections.value.length?`A4 纵向 · 共 ${sections.value.length} 页 · ${pickedLists.value.length} 个词表 × ${modes.value.length} 种内容`:'先选词表和打印内容')
+/** 空词表不排版：否则纸上会多出一张只有标题的白页 */
+const sheets=computed(()=>sections.value.filter(s=>s.items.length>0))
+const skipped=computed(()=>sections.value.filter(s=>s.items.length===0).length)
+const previewSheet=computed(()=>sheets.value[0]??sections.value[0]??null)
+const summary=computed(()=>sheets.value.length?`A4 纵向 · 共 ${sheets.value.length} 页 · ${pickedLists.value.length} 个词表 × ${modes.value.length} 种内容${skipped.value?`（已跳过 ${skipped.value} 个空词表）`:''}`:'先选词表和打印内容')
 
 function report(e:unknown){bad.value=true;notice.value=(e as Error).message||'操作失败'}
 async function run(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;notice.value='';bad.value=false;try{await fn()}catch(e){report(e)}finally{busy.value=false}}
@@ -62,7 +65,7 @@ async function saved(id:number,message:string,last=false){
 async function saveName(){if(!name.value.trim())return;if(panel.value==='新建词表'){const v=await api<{id:number}>('import',{name:name.value,items:[]});return saved(v.id,'词表已保存')}let id=active.value!.ID;await api('lists/'+id+'/rename',{name:name.value});await saved(id,'词表已重命名')}
 async function removeBook(){if(!confirm('删除整张词表及其中的单词？'))return;await api('lists/'+active.value!.ID,undefined,'DELETE');close();await refresh();home()}
 async function editWord(remove=false){let e=edited.value!,id=active.value!.ID;if(remove&&!confirm('从当前词表移除这个词？'))return;await api('lists/'+id+'/entries/'+e.ID,remove?undefined:{word:e.WORD,ipa:e.IPA,meaning:e.MEANING,exchange:e.EXCHANGE},remove?'DELETE':'PUT');await saved(id,remove?'已移除':'已保存')}
-let request=0;async function search(){const n=++request;let x=user.value?await api<Entry[]>('search?q='+encodeURIComponent(query.value)):samples.value.filter(e=>e.WORD.toLowerCase().includes(query.value.toLowerCase()));if(n===request)results.value=x}
+let request=0;async function search(){const n=++request;const q=query.value;if(user.value){const r=await api<Search>('search?q='+encodeURIComponent(q));if(n===request){results.value=r.items;findTotal.value=r.total}}else{const hit=samples.value.filter(e=>e.WORD.toLowerCase().includes(q.toLowerCase()));if(n===request){results.value=hit;findTotal.value=hit.length}}}
 watch([query,page],()=>{if(page.value==='find')search().catch(report)})
 function print(){close();window.print()}
 async function entriesFor(b:Book){const seen=printRows.value[b.ID];if(seen)return seen;const list=b.ID?(await api<Page>('lists/'+b.ID+'?size=0')).items:samples.value;printRows.value={...printRows.value,[b.ID]:list};return list}
@@ -172,7 +175,7 @@ function toggleMode(key:string){const on=modes.value.includes(key);modes.value=o
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4.2"/><path d="M10.3 10.3 13.6 13.6"/></svg>
       <input v-model="query" placeholder="输入英文单词" aria-label="查找单词" autofocus>
     </div>
-    <p class="findmeta" v-if="page==='find'&&query.trim()">{{listing.length}} 个匹配</p>
+    <p class="findmeta" v-if="page==='find'&&query.trim()">{{findTotal}} 个匹配<template v-if="findTotal>results.length">，只显示前 {{results.length}} 条，再输入几个字母缩小范围</template></p>
     <div class="table">
       <div class="entry" v-for="e in listing" :key="e.ID||e.WORD">
         <div><b class="word">{{e.WORD}}</b><small class="ipa">{{e.IPA}}</small></div>
@@ -236,13 +239,13 @@ function toggleMode(key:string){const on=modes.value.includes(key);modes.value=o
       </figure>
       <div class="sheetfoot">
         <p class="caption">{{summary}}</p>
-        <button class="primary" :disabled="!sections.length" @click="print">打印 / 另存为 PDF</button>
+        <button class="primary" :disabled="!sheets.length" @click="print">打印 / 另存为 PDF</button>
       </div>
     </template>
   </div>
 </dialog>
 
 <Teleport to="body">
-  <section id="paper"><section class="paper-page" v-for="s in sections" :key="s.key"><h1>{{s.name}} · {{MODE_LABEL[s.mode]}}</h1><div class="columns" :class="s.mode"><div class="question" :class="s.mode" v-for="(e,i) in s.items" :key="i"><template v-if="s.mode==='all'"><span class="pn">{{i+1}}.</span><b class="pw">{{e.WORD}}</b><span class="pi" v-if="e.IPA">{{e.IPA}}</span><span class="pz">{{e.MEANING||'〔待补全〕'}}</span><span class="pf" v-if="formsOf(e.EXCHANGE)">{{formsOf(e.EXCHANGE)}}</span></template><template v-else>{{i+1}}. {{s.mode==='zh'?e.MEANING||'〔待补全〕':e.WORD}}<span class="rule"></span></template></div></div></section></section>
+  <section id="paper"><section class="paper-page" v-for="s in sheets" :key="s.key"><h1>{{s.name}} · {{MODE_LABEL[s.mode]}}</h1><div class="columns" :class="s.mode"><div class="question" :class="s.mode" v-for="(e,i) in s.items" :key="i"><template v-if="s.mode==='all'"><span class="pn">{{i+1}}.</span><b class="pw">{{e.WORD}}</b><span class="pi" v-if="e.IPA">{{e.IPA}}</span><span class="pz">{{e.MEANING||'〔待补全〕'}}</span><span class="pf" v-if="formsOf(e.EXCHANGE)">{{formsOf(e.EXCHANGE)}}</span></template><template v-else>{{i+1}}. {{s.mode==='zh'?e.MEANING||'〔待补全〕':e.WORD}}<span class="rule"></span></template></div></div></section></section>
 </Teleport>
 </template>

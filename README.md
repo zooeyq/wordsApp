@@ -4,7 +4,7 @@
 
 ## 界面
 
-首页：左边是词表与示例词，右边是打印出来的 A4 默写纸预览。
+首页：左边是词表与示例词，右边是打印出来的 A4 默写纸预览。打印时可以同时勾选多个词表和多种内容；空词表会被自动跳过，不会印出只有标题的白纸。
 
 ![首页](docs/home.png)
 
@@ -24,6 +24,8 @@
 ## 分别开发
 
 在根目录运行 `mvn spring-boot:run`。在 frontend 目录运行 `npm ci` 和 `npm run dev`。网页通过相对路径 /api 访问服务；Vite 将该路径转给 127.0.0.1:8787，登录会话在这个入口下使用。
+
+登录状态存在服务端会话里，浏览器侧是带 `Max-Age=30d` 的 `JSESSIONID`，所以关掉浏览器再打开仍然是登录状态；换域名（`127.0.0.1` 与 `localhost`）或重启后端会失效。查词页一次最多显示 300 条命中，超出时提示「只显示前 300 条」并给出命中总数；需要看全量就再输入几个字母缩小范围。
 
 ## 拍照识别
 
@@ -58,7 +60,7 @@ scripts\import-lexicon.cmd        :: 导入前先停掉后端，H2 同一时刻�
 
 ## 测试
 
-后端 `mvn test` 会起一个内存 H2 跑 10 个测试：PBKDF2 派生与校验、项目根目录解析（`AccountsTest`），以及接口冒烟与鉴权边界（`ApiTest`：`/api/setup`、`/api/sample`、未登录访问 `/api/me`、`/api/lists`、`/api/import`、`/api/lookup`、`/api/admin*`）。测试不碰 `data/words.mv.db`，也不会写 `data/mailbox.txt`。前端在 `frontend` 目录跑 `npm run build`，其中 `vue-tsc --noEmit` 做类型检查。
+后端 `mvn test` 会起一个内存 H2 跑 19 个测试：PBKDF2 派生与校验、项目根目录解析（`AccountsTest`），接口冒烟与鉴权边界（`ApiTest`：`/api/setup`、`/api/sample`、未登录访问 `/api/me`、`/api/lists`、`/api/import`、`/api/lookup`、`/api/admin*`），词表分页（`PaginationTest`：首屏与末页条数、页码越界收敛、`size=0` 取全量、未登录 401），以及搜索截断（`SearchTest`：350 条命中只返回前 300 条但 `total` 仍报 350、大小写不敏感、不越权搜他人词条）。测试不碰 `data/words.mv.db`，也不会写 `data/mailbox.txt`。前端在 `frontend` 目录跑 `npm run build`，其中 `vue-tsc --noEmit` 做类型检查。
 
 ## 构建与部署
 

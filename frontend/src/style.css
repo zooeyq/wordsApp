@@ -267,9 +267,11 @@ small{color:var(--ink-2)}
 @page{size:A4 portrait;margin:10mm}
 #paper{display:none}
 @media print{
+  html,body{height:auto!important;overflow:visible!important}
   body{background:#fff;color:#000}
   body>*{display:none!important}
-  #paper{display:block!important;font:10pt/1.35 Arial,"Microsoft YaHei",sans-serif}
+  #paper{display:block!important;font:10pt/1.35 Arial,"Microsoft YaHei",sans-serif;break-after:avoid;page-break-after:avoid}
+  #paper .paper-page:last-child{break-after:auto;page-break-after:auto}
   #paper h1{font-size:14pt;font-weight:600;letter-spacing:0;margin:0 0 4mm}
   .columns{column-count:3;column-gap:5mm;column-rule:1px solid #bbb}
   .question{break-inside:avoid;margin:0 0 2.8mm;overflow-wrap:anywhere}
