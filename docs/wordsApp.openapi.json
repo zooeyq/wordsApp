@@ -1,0 +1,3057 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "wordsApp",
+    "version": "0.2.0",
+    "description": "词笺接口文档。先调用 GET /api/setup 查看是否首次使用。首次注册后验证邮箱，再登录并保留 JSESSIONID。已登录用户可先查词，再导入词表，最后通过词表详情核对。请求体通常用小写字段，数据库查询结果保留大写列名。所有示例均为演示数据。"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8787",
+      "description": "本地 Spring Boot 服务"
+    }
+  ],
+  "tags": [
+    {
+      "name": "账号与会话"
+    },
+    {
+      "name": "站主管理"
+    },
+    {
+      "name": "词表管理"
+    },
+    {
+      "name": "词条管理"
+    },
+    {
+      "name": "词典查询"
+    },
+    {
+      "name": "图片识别"
+    }
+  ],
+  "paths": {
+    "/api/setup": {
+      "get": {
+        "tags": [
+          "账号与会话"
+        ],
+        "operationId": "setup",
+        "summary": "查询注册配置",
+        "description": "允许匿名访问。\n\n首次注册无需邀请码。未配置 SMTP 时在服务端 data/mailbox.txt 查看验证码。",
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "first": {
+                      "type": "boolean",
+                      "description": "尚无账户",
+                      "example": true
+                    },
+                    "localMail": {
+                      "type": "boolean",
+                      "description": "验证码写入本地文件",
+                      "example": true
+                    }
+                  },
+                  "required": [
+                    "first",
+                    "localMail"
+                  ]
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "成功",
+                    "value": {
+                      "first": true,
+                      "localMail": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/register": {
+      "post": {
+        "tags": [
+          "账号与会话"
+        ],
+        "operationId": "register",
+        "summary": "注册账号",
+        "description": "允许匿名访问。\n\n首个账号成为站主。后续账号需填写有效邀请码。注册成功后发送激活码，有效期 24 小时。\n\n同一 IP 的注册、找回密码、修改密码及登录共享 10 分钟 35 次的限制。\n\n首个用户请选「首个账号」示例。非首个用户将 invite 替换成站主生成的邀请码。注册失败会回滚账号与邀请码变更。\n\n成功返回 HTTP 200，响应体为空，无需解析 JSON。",
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "操作成功，响应体为空"
+          },
+          "400": {
+            "description": "注册已暂停；请检查输入内容；邮箱格式有误；这个邮箱已经注册过了；凭证无效或已过期；密码需要 8 至 160 个字符；邮件投递失败，请联系站主",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "注册已暂停",
+                    "value": {
+                      "message": "注册已暂停"
+                    }
+                  },
+                  "case2": {
+                    "summary": "请检查输入内容",
+                    "value": {
+                      "message": "请检查输入内容"
+                    }
+                  },
+                  "case3": {
+                    "summary": "邮箱格式有误",
+                    "value": {
+                      "message": "邮箱格式有误"
+                    }
+                  },
+                  "case4": {
+                    "summary": "这个邮箱已经注册过了",
+                    "value": {
+                      "message": "这个邮箱已经注册过了"
+                    }
+                  },
+                  "case5": {
+                    "summary": "凭证无效或已过期",
+                    "value": {
+                      "message": "凭证无效或已过期"
+                    }
+                  },
+                  "case6": {
+                    "summary": "密码需要 8 至 160 个字符",
+                    "value": {
+                      "message": "密码需要 8 至 160 个字符"
+                    }
+                  },
+                  "case7": {
+                    "summary": "邮件投递失败，请联系站主",
+                    "value": {
+                      "message": "邮件投递失败，请联系站主"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求频繁，请稍后重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请稍后再试",
+                    "value": {
+                      "message": "请稍后再试"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "description": "邮箱，去除首尾空格并转成小写",
+                    "example": "reader@example.com",
+                    "maxLength": 254,
+                    "format": "email"
+                  },
+                  "password": {
+                    "type": "string",
+                    "description": "密码，8 至 160 个字符",
+                    "example": "ExampleOnly2026",
+                    "maxLength": 160,
+                    "minLength": 8,
+                    "format": "password"
+                  },
+                  "invite": {
+                    "type": "string",
+                    "description": "非首个账号必填",
+                    "example": "replace-with-invite"
+                  }
+                },
+                "required": [
+                  "email",
+                  "password"
+                ]
+              },
+              "examples": {
+                "case1": {
+                  "summary": "首个账号",
+                  "value": {
+                    "email": "reader@example.com",
+                    "password": "ExampleOnly2026"
+                  }
+                },
+                "case2": {
+                  "summary": "受邀注册",
+                  "value": {
+                    "email": "second@example.com",
+                    "password": "ExampleOnly2026",
+                    "invite": "replace-with-invite"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/verify": {
+      "post": {
+        "tags": [
+          "账号与会话"
+        ],
+        "operationId": "verify",
+        "summary": "激活邮箱",
+        "description": "允许匿名访问。\n\n使用激活码完成验证。验证码只能使用一次，成功后需单独登录。\n\n成功返回 HTTP 200，响应体为空，无需解析 JSON。",
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "操作成功，响应体为空"
+          },
+          "400": {
+            "description": "凭证无效或已过期",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "凭证无效或已过期",
+                    "value": {
+                      "message": "凭证无效或已过期"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "description": "邮件中的一次性验证码",
+                    "example": "replace-with-mail-code"
+                  }
+                },
+                "required": [
+                  "code"
+                ]
+              },
+              "examples": {
+                "case1": {
+                  "summary": "邮箱激活",
+                  "value": {
+                    "code": "replace-with-verification-code"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/login": {
+      "post": {
+        "tags": [
+          "账号与会话"
+        ],
+        "operationId": "login",
+        "summary": "登录",
+        "description": "允许匿名访问。\n\n仅允许已验证且启用的账号。后续请求使用同一 Cookie，不需要 Bearer Token。\n\n同一 IP 的注册、找回密码、修改密码及登录共享 10 分钟 35 次的限制。\n\n在 Apifox 中启用 Cookie 管理。保持服务地址一致，后续请求使用登录响应下发的 JSESSIONID。不要把示例 Cookie 当作真实凭据。\n\n成功返回 HTTP 200，响应体为空，无需解析 JSON。",
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "操作成功，响应体为空",
+            "headers": {
+              "Set-Cookie": {
+                "description": "新的 JSESSIONID，原会话失效",
+                "schema": {
+                  "type": "string",
+                  "example": "JSESSIONID=example; Path=/; HttpOnly; SameSite=Strict"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "登录失败，请检查密码、邮箱验证和账号状态；请检查输入内容",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "登录失败，请检查密码、邮箱验证和账号状态",
+                    "value": {
+                      "message": "登录失败，请检查密码、邮箱验证和账号状态"
+                    }
+                  },
+                  "case2": {
+                    "summary": "请检查输入内容",
+                    "value": {
+                      "message": "请检查输入内容"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求频繁，请稍后重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请稍后再试",
+                    "value": {
+                      "message": "请稍后再试"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "description": "邮箱，去除首尾空格并转成小写",
+                    "example": "reader@example.com",
+                    "maxLength": 254,
+                    "format": "email"
+                  },
+                  "password": {
+                    "type": "string",
+                    "description": "密码，8 至 160 个字符",
+                    "example": "ExampleOnly2026",
+                    "maxLength": 160,
+                    "minLength": 8,
+                    "format": "password"
+                  }
+                },
+                "required": [
+                  "email",
+                  "password"
+                ]
+              },
+              "examples": {
+                "case1": {
+                  "summary": "登录已激活账号",
+                  "value": {
+                    "email": "reader@example.com",
+                    "password": "ExampleOnly2026"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me": {
+      "get": {
+        "tags": [
+          "账号与会话"
+        ],
+        "operationId": "currentUser",
+        "summary": "获取当前账号",
+        "description": "需要登录。\n\n返回当前会话对应的账号信息。\n\n未登录、会话过期、账号被停用或密码变更后，请重新登录。",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ID": {
+                      "type": "integer",
+                      "format": "int64",
+                      "description": "账号 ID",
+                      "example": 2
+                    },
+                    "EMAIL": {
+                      "type": "string",
+                      "description": "邮箱，去除首尾空格并转成小写",
+                      "example": "reader@example.com",
+                      "maxLength": 254,
+                      "format": "email"
+                    },
+                    "ADMIN": {
+                      "type": "boolean",
+                      "description": "站主",
+                      "example": false
+                    },
+                    "REV": {
+                      "type": "integer",
+                      "format": "int64",
+                      "description": "会话版本号",
+                      "example": 0
+                    }
+                  },
+                  "required": [
+                    "ID",
+                    "EMAIL",
+                    "ADMIN",
+                    "REV"
+                  ]
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "成功",
+                    "value": {
+                      "ID": 1,
+                      "EMAIL": "reader@example.com",
+                      "ADMIN": true,
+                      "REV": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请先登录",
+                    "value": {
+                      "message": "请先登录"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/logout": {
+      "post": {
+        "tags": [
+          "账号与会话"
+        ],
+        "operationId": "logout",
+        "summary": "退出登录",
+        "description": "允许匿名访问。\n\n使当前会话失效。无会话时也返回成功。\n\n成功返回 HTTP 200，响应体为空，无需解析 JSON。",
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "操作成功，响应体为空"
+          }
+        }
+      }
+    },
+    "/api/recover": {
+      "post": {
+        "tags": [
+          "账号与会话"
+        ],
+        "operationId": "recover",
+        "summary": "申请找回密码",
+        "description": "允许匿名访问。\n\n向已启用账号发送有效期 1 小时的重置码。未验证账号收到激活码。邮箱不存在也返回成功。\n\n同一 IP 的注册、找回密码、修改密码及登录共享 10 分钟 35 次的限制。\n\n成功返回 HTTP 200，响应体为空，无需解析 JSON。",
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "操作成功，响应体为空"
+          },
+          "400": {
+            "description": "请检查输入内容；邮件投递失败，请联系站主",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请检查输入内容",
+                    "value": {
+                      "message": "请检查输入内容"
+                    }
+                  },
+                  "case2": {
+                    "summary": "邮件投递失败，请联系站主",
+                    "value": {
+                      "message": "邮件投递失败，请联系站主"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求频繁，请稍后重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请稍后再试",
+                    "value": {
+                      "message": "请稍后再试"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "description": "邮箱，去除首尾空格并转成小写",
+                    "example": "reader@example.com",
+                    "maxLength": 254,
+                    "format": "email"
+                  }
+                },
+                "required": [
+                  "email"
+                ]
+              },
+              "examples": {
+                "case1": {
+                  "summary": "申请重置",
+                  "value": {
+                    "email": "reader@example.com"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reset": {
+      "post": {
+        "tags": [
+          "账号与会话"
+        ],
+        "operationId": "resetPassword",
+        "summary": "使用验证码重置密码",
+        "description": "允许匿名访问。\n\n重置后清除该账号其他重置码，原登录会话失效。\n\ncode 只能使用找回密码时收到的重置码，不能使用邀请码或激活码。\n\n成功返回 HTTP 200，响应体为空，无需解析 JSON。",
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "操作成功，响应体为空"
+          },
+          "400": {
+            "description": "凭证无效或已过期；密码需要 8 至 160 个字符",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "凭证无效或已过期",
+                    "value": {
+                      "message": "凭证无效或已过期"
+                    }
+                  },
+                  "case2": {
+                    "summary": "密码需要 8 至 160 个字符",
+                    "value": {
+                      "message": "密码需要 8 至 160 个字符"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "description": "邮件中的一次性验证码",
+                    "example": "replace-with-mail-code"
+                  },
+                  "password": {
+                    "type": "string",
+                    "description": "密码，8 至 160 个字符",
+                    "example": "ExampleOnly2026",
+                    "maxLength": 160,
+                    "minLength": 8,
+                    "format": "password"
+                  }
+                },
+                "required": [
+                  "code",
+                  "password"
+                ]
+              },
+              "examples": {
+                "case1": {
+                  "summary": "使用邮件重置码",
+                  "value": {
+                    "code": "replace-with-reset-code",
+                    "password": "ExampleNew2026"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/password": {
+      "post": {
+        "tags": [
+          "账号与会话"
+        ],
+        "operationId": "changePassword",
+        "summary": "修改当前密码",
+        "description": "需要登录。\n\n校验旧密码，修改后需重新登录。\n\n同一 IP 的注册、找回密码、修改密码及登录共享 10 分钟 35 次的限制。\n\n成功返回 HTTP 200，响应体为空，无需解析 JSON。",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "操作成功，响应体为空"
+          },
+          "400": {
+            "description": "当前密码有误；密码需要 8 至 160 个字符",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "当前密码有误",
+                    "value": {
+                      "message": "当前密码有误"
+                    }
+                  },
+                  "case2": {
+                    "summary": "密码需要 8 至 160 个字符",
+                    "value": {
+                      "message": "密码需要 8 至 160 个字符"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请先登录",
+                    "value": {
+                      "message": "请先登录"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求频繁，请稍后重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请稍后再试",
+                    "value": {
+                      "message": "请稍后再试"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "old": {
+                    "type": "string",
+                    "description": "当前密码",
+                    "example": "ExampleOnly2026"
+                  },
+                  "password": {
+                    "type": "string",
+                    "description": "密码，8 至 160 个字符",
+                    "example": "ExampleNew2026",
+                    "maxLength": 160,
+                    "minLength": 8,
+                    "format": "password"
+                  }
+                },
+                "required": [
+                  "old",
+                  "password"
+                ]
+              },
+              "examples": {
+                "case1": {
+                  "summary": "校验原密码",
+                  "value": {
+                    "old": "ExampleOnly2026",
+                    "password": "ExampleNew2026"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin": {
+      "get": {
+        "tags": [
+          "站主管理"
+        ],
+        "operationId": "adminOverview",
+        "summary": "查看用户及注册状态",
+        "description": "需要站主会话。\n\n按账号 ID 升序返回全部用户。",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "users": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminUser"
+                      }
+                    },
+                    "open": {
+                      "type": "boolean",
+                      "description": "是否允许注册",
+                      "example": true
+                    }
+                  },
+                  "required": [
+                    "users",
+                    "open"
+                  ]
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "成功",
+                    "value": {
+                      "open": true,
+                      "users": [
+                        {
+                          "ID": 1,
+                          "EMAIL": "reader@example.com",
+                          "ENABLED": true,
+                          "VERIFIED": true
+                        },
+                        {
+                          "ID": 2,
+                          "EMAIL": "second@example.com",
+                          "ENABLED": true,
+                          "VERIFIED": true
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请先登录",
+                    "value": {
+                      "message": "请先登录"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "仅站主可操作",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "没有权限",
+                    "value": {
+                      "message": "没有权限"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/invite": {
+      "post": {
+        "tags": [
+          "站主管理"
+        ],
+        "operationId": "createInvite",
+        "summary": "生成邀请码",
+        "description": "需要站主会话。\n\n有效期 48 小时，注册成功后消耗。",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "一次性邀请码",
+                      "example": "example-invite"
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ]
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "成功",
+                    "value": {
+                      "code": "example-invite"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请先登录",
+                    "value": {
+                      "message": "请先登录"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "仅站主可操作",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "没有权限",
+                    "value": {
+                      "message": "没有权限"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/registration": {
+      "post": {
+        "tags": [
+          "站主管理"
+        ],
+        "operationId": "setRegistration",
+        "summary": "设置注册开关",
+        "description": "需要站主会话。\n\n关闭后新的注册会被拒绝。\n\n请显式传 open。传 false 会暂停所有新注册，已有账号仍可登录。\n\n成功返回 HTTP 200，响应体为空，无需解析 JSON。",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "操作成功，响应体为空"
+          },
+          "400": {
+            "description": "缺少 JSON 请求体或布尔值无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameworkError"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "框架错误示意",
+                    "value": {
+                      "timestamp": "2026-12-13T12:00:00.000Z",
+                      "status": 400,
+                      "error": "Bad Request",
+                      "path": "/api/admin/registration"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请先登录",
+                    "value": {
+                      "message": "请先登录"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "仅站主可操作",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "没有权限",
+                    "value": {
+                      "message": "没有权限"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "open": {
+                    "type": "boolean",
+                    "description": "允许注册",
+                    "example": true
+                  }
+                },
+                "required": [
+                  "open"
+                ]
+              },
+              "examples": {
+                "case1": {
+                  "summary": "开启注册",
+                  "value": {
+                    "open": true
+                  }
+                },
+                "case2": {
+                  "summary": "暂停注册",
+                  "value": {
+                    "open": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/user/{id}": {
+      "post": {
+        "tags": [
+          "站主管理"
+        ],
+        "operationId": "setUserEnabled",
+        "summary": "启用或停用账号",
+        "description": "需要站主会话。\n\n只更新非站主账号并使旧会话失效。目标不存在或为站主时也可能返回成功。\n\nid 取自 GET /api/admin 的 users[].ID。显式传 enabled，操作会增加目标账号的会话版本号。\n\n成功返回 HTTP 200，响应体为空，无需解析 JSON。",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "description": "账号 ID",
+              "example": 2
+            },
+            "description": "目标账号 ID",
+            "example": 2
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功，响应体为空"
+          },
+          "400": {
+            "description": "账号 ID 或请求体格式不正确",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameworkError"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "框架错误示意",
+                    "value": {
+                      "timestamp": "2026-12-13T12:00:00.000Z",
+                      "status": 400,
+                      "error": "Bad Request",
+                      "path": "/api/admin/user/1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请先登录",
+                    "value": {
+                      "message": "请先登录"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "仅站主可操作",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "没有权限",
+                    "value": {
+                      "message": "没有权限"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "是否启用",
+                    "example": true
+                  }
+                },
+                "required": [
+                  "enabled"
+                ]
+              },
+              "examples": {
+                "case1": {
+                  "summary": "恢复账号",
+                  "value": {
+                    "enabled": true
+                  }
+                },
+                "case2": {
+                  "summary": "停用账号",
+                  "value": {
+                    "enabled": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lists": {
+      "get": {
+        "tags": [
+          "词表管理"
+        ],
+        "operationId": "listBooks",
+        "summary": "查看我的词表",
+        "description": "需要登录。\n\n按词表 ID 降序排列，包含空词表。",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/List"
+                  }
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "成功",
+                    "value": [
+                      {
+                        "ID": 1,
+                        "NAME": "阅读第一单元",
+                        "TOTAL": 1
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请先登录",
+                    "value": {
+                      "message": "请先登录"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lists/{id}": {
+      "get": {
+        "tags": [
+          "词表管理"
+        ],
+        "operationId": "getBook",
+        "summary": "分页读取词表",
+        "description": "需要登录。\n\n按词条 ID 升序。页码自动调整到有效范围，空词表也有一页。打印时传 size=0 取全部。\n\npage 和 size 默认为 1 和 100。取全量时 size 为 max(total, 1)。响应 items[].ID 是编辑或移除需要的 entry，LID 是词表 ID。",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "description": "词表 ID",
+              "example": 1
+            },
+            "description": "词表 ID",
+            "example": 1
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "从 1 开始",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "description": "从 1 开始",
+              "example": 1,
+              "default": 1
+            },
+            "example": 1
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "description": "正数最多 1000，非正数取全部",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "description": "正数最多 1000，非正数取全部",
+              "example": 100,
+              "default": 100
+            },
+            "example": 100
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": "integer",
+                      "format": "int64",
+                      "description": "词条总数",
+                      "example": 1
+                    },
+                    "page": {
+                      "type": "integer",
+                      "format": "int64",
+                      "description": "实际页码",
+                      "example": 1
+                    },
+                    "size": {
+                      "type": "integer",
+                      "format": "int64",
+                      "description": "实际分页大小",
+                      "example": 100
+                    },
+                    "pages": {
+                      "type": "integer",
+                      "format": "int64",
+                      "description": "总页数",
+                      "example": 1
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Entry"
+                      }
+                    }
+                  },
+                  "required": [
+                    "total",
+                    "page",
+                    "size",
+                    "pages",
+                    "items"
+                  ]
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "成功",
+                    "value": {
+                      "total": 1,
+                      "page": 1,
+                      "size": 100,
+                      "pages": 1,
+                      "items": [
+                        {
+                          "ID": 12,
+                          "LID": 1,
+                          "WORD": "adapt",
+                          "IPA": "/əˈdæpt/",
+                          "MEANING": "v. 适应；改编；调整",
+                          "SOURCE": "内置示例",
+                          "EXCHANGE": "d:adapted/i:adapting/p:adapted/3:adapts"
+                        }
+                      ]
+                    }
+                  },
+                  "case2": {
+                    "summary": "空词表",
+                    "value": {
+                      "total": 0,
+                      "page": 1,
+                      "size": 100,
+                      "pages": 1,
+                      "items": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "词表 ID、page 或 size 不是有效整数",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameworkError"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "框架错误示意",
+                    "value": {
+                      "timestamp": "2026-12-13T12:00:00.000Z",
+                      "status": 400,
+                      "error": "Bad Request",
+                      "path": "/api/lists/1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请先登录",
+                    "value": {
+                      "message": "请先登录"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "词表不存在或不属于当前账号",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "词表不存在",
+                    "value": {
+                      "message": "词表不存在"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "词表管理"
+        ],
+        "operationId": "deleteBook",
+        "summary": "删除词表",
+        "description": "需要登录。\n\n同时级联删除词表内全部词条。请先核对词表 ID。\n\n成功返回 HTTP 200，响应体为空，无需解析 JSON。",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "description": "词表 ID",
+              "example": 1
+            },
+            "description": "词表 ID",
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功，响应体为空"
+          },
+          "400": {
+            "description": "词表 ID 不是有效整数",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameworkError"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "框架错误示意",
+                    "value": {
+                      "timestamp": "2026-12-13T12:00:00.000Z",
+                      "status": 400,
+                      "error": "Bad Request",
+                      "path": "/api/lists/1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请先登录",
+                    "value": {
+                      "message": "请先登录"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "词表不存在或不属于当前账号",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "词表不存在",
+                    "value": {
+                      "message": "词表不存在"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lists/{id}/rename": {
+      "post": {
+        "tags": [
+          "词表管理"
+        ],
+        "operationId": "renameBook",
+        "summary": "重命名词表",
+        "description": "需要登录。\n\n名称去除首尾空格，同一用户不可重名。\n\n成功返回 HTTP 200，响应体为空，无需解析 JSON。",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "description": "词表 ID",
+              "example": 1
+            },
+            "description": "词表 ID",
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功，响应体为空"
+          },
+          "400": {
+            "description": "请检查输入内容；你已经有一个同名的词表了",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请检查输入内容",
+                    "value": {
+                      "message": "请检查输入内容"
+                    }
+                  },
+                  "case2": {
+                    "summary": "你已经有一个同名的词表了",
+                    "value": {
+                      "message": "你已经有一个同名的词表了"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请先登录",
+                    "value": {
+                      "message": "请先登录"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "词表不存在或不属于当前账号",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "词表不存在",
+                    "value": {
+                      "message": "词表不存在"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "词表名称",
+                    "example": "阅读第一单元",
+                    "maxLength": 100,
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              },
+              "examples": {
+                "case1": {
+                  "summary": "修改名称",
+                  "value": {
+                    "name": "阅读第二单元"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/import": {
+      "post": {
+        "tags": [
+          "词条管理"
+        ],
+        "operationId": "importWords",
+        "summary": "导入单词或创建词表",
+        "description": "需要登录。\n\n指定 listId 时追加到已有词表。未指定时必须填写 name，同名则复用。传 {\"name\":\"阅读第一单元\",\"items\":[]} 可建空表。每批最多 1000 条，按完整拼写区分大小写去重，不自动查词。\n\n单次请求在一个事务内执行，分批导入时各批独立提交。added 包含 pending。items 总数等于 added + duplicates + skipped。遇到同批或库内同名的词保留第一条。先把 /api/lookup 的返回数组放入 items，再提交。手动修改的释义请把 source 设为「手动录入」。",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "成功",
+                    "value": {
+                      "id": 1,
+                      "added": 2,
+                      "duplicates": 0,
+                      "pending": 1,
+                      "skipped": 0
+                    }
+                  },
+                  "case2": {
+                    "summary": "新建空表",
+                    "value": {
+                      "id": 1,
+                      "added": 0,
+                      "duplicates": 0,
+                      "pending": 0,
+                      "skipped": 0
+                    }
+                  },
+                  "case3": {
+                    "summary": "已有词条重复",
+                    "value": {
+                      "id": 1,
+                      "added": 0,
+                      "duplicates": 1,
+                      "pending": 0,
+                      "skipped": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请输入词表名；每批最多 1000 条；字段过长",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请输入词表名",
+                    "value": {
+                      "message": "请输入词表名"
+                    }
+                  },
+                  "case2": {
+                    "summary": "每批最多 1000 条",
+                    "value": {
+                      "message": "每批最多 1000 条"
+                    }
+                  },
+                  "case3": {
+                    "summary": "字段过长",
+                    "value": {
+                      "message": "字段过长"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请先登录",
+                    "value": {
+                      "message": "请先登录"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "词表不存在或不属于当前账号",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "词表不存在",
+                    "value": {
+                      "message": "词表不存在"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportRequest"
+              },
+              "examples": {
+                "case1": {
+                  "summary": "新建并导入",
+                  "value": {
+                    "name": "阅读第一单元",
+                    "items": [
+                      {
+                        "word": "adapt",
+                        "ipa": "/əˈdæpt/",
+                        "meaning": "v. 适应；改编；调整",
+                        "source": "内置示例",
+                        "exchange": "d:adapted/i:adapting/p:adapted/3:adapts"
+                      },
+                      {
+                        "word": "zzexampleword",
+                        "ipa": "",
+                        "meaning": "",
+                        "source": "待补全",
+                        "exchange": ""
+                      }
+                    ]
+                  }
+                },
+                "case2": {
+                  "summary": "新建空表",
+                  "value": {
+                    "name": "阅读第一单元",
+                    "items": []
+                  }
+                },
+                "case3": {
+                  "summary": "追加到已有词表",
+                  "value": {
+                    "listId": 1,
+                    "items": [
+                      {
+                        "word": "adapt",
+                        "ipa": "/əˈdæpt/",
+                        "meaning": "v. 适应；改编；调整",
+                        "source": "内置示例",
+                        "exchange": "d:adapted/i:adapting/p:adapted/3:adapts"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lists/{id}/entries/{entry}": {
+      "put": {
+        "tags": [
+          "词条管理"
+        ],
+        "operationId": "editEntry",
+        "summary": "编辑词条",
+        "description": "需要登录。\n\n完整更新，省略音标、释义或词形将清空相应字段。来源强制设为手动录入。未命中词条也可能返回成功。\n\n请带上原词条的 ipa、meaning、exchange，分别不超过 2000、50000、2000 个字符。多次提交会覆盖旧内容。\n\n成功返回 HTTP 200，响应体为空，无需解析 JSON。",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "description": "词表 ID",
+              "example": 1
+            },
+            "description": "词表 ID",
+            "example": 1
+          },
+          {
+            "name": "entry",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "description": "词条 ID",
+              "example": 12
+            },
+            "description": "词条 ID",
+            "example": 12
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功，响应体为空"
+          },
+          "400": {
+            "description": "请输入单词；字段过长；这个词已经在词表里了",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请输入单词",
+                    "value": {
+                      "message": "请输入单词"
+                    }
+                  },
+                  "case2": {
+                    "summary": "字段过长",
+                    "value": {
+                      "message": "字段过长"
+                    }
+                  },
+                  "case3": {
+                    "summary": "这个词已经在词表里了",
+                    "value": {
+                      "message": "这个词已经在词表里了"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请先登录",
+                    "value": {
+                      "message": "请先登录"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "词表不存在或不属于当前账号",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "词表不存在",
+                    "value": {
+                      "message": "词表不存在"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "word": {
+                    "type": "string",
+                    "description": "英文单词或短语",
+                    "example": "harbor",
+                    "maxLength": 120,
+                    "minLength": 1
+                  },
+                  "ipa": {
+                    "type": "string",
+                    "description": "国际音标",
+                    "example": "/ˈhɑːrbər/",
+                    "maxLength": 2000
+                  },
+                  "meaning": {
+                    "type": "string",
+                    "description": "中文释义，可留空",
+                    "example": "n. 港口；避风港",
+                    "maxLength": 50000
+                  },
+                  "exchange": {
+                    "type": "string",
+                    "description": "ECDICT 词形变化串",
+                    "example": "s:harbors",
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "word"
+                ]
+              },
+              "examples": {
+                "case1": {
+                  "summary": "完整更新",
+                  "value": {
+                    "word": "adapt",
+                    "ipa": "/əˈdæpt/",
+                    "meaning": "v. 适应；改编；调整",
+                    "exchange": "d:adapted/i:adapting/p:adapted/3:adapts"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "词条管理"
+        ],
+        "operationId": "removeEntry",
+        "summary": "移除词条",
+        "description": "需要登录。\n\n只删除指定词表中的词条，不影响词典。未命中词条也返回成功。\n\n成功返回 HTTP 200，响应体为空，无需解析 JSON。",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "description": "词表 ID",
+              "example": 1
+            },
+            "description": "词表 ID",
+            "example": 1
+          },
+          {
+            "name": "entry",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "description": "词条 ID",
+              "example": 12
+            },
+            "description": "词条 ID",
+            "example": 12
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功，响应体为空"
+          },
+          "400": {
+            "description": "词表或词条 ID 不是有效整数",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameworkError"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "框架错误示意",
+                    "value": {
+                      "timestamp": "2026-12-13T12:00:00.000Z",
+                      "status": 400,
+                      "error": "Bad Request",
+                      "path": "/api/lists/1/entries/12"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请先登录",
+                    "value": {
+                      "message": "请先登录"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "词表不存在或不属于当前账号",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "词表不存在",
+                    "value": {
+                      "message": "词表不存在"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/search": {
+      "get": {
+        "tags": [
+          "词条管理"
+        ],
+        "operationId": "search",
+        "summary": "跨词表搜索单词",
+        "description": "需要登录。\n\n在个人词表中按英文拼写做不区分大小写的子串匹配。空字符串匹配全部，按单词和词表 ID 排序，最多展示 300 条。\n\n查询参数 q 必须出现，列出所有匹配时传 ?q=。返回 items[].NAME 为来源词表，items[].LID 为词表 ID，items[].ID 为词条 ID。",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "description": "英文关键词",
+            "schema": {
+              "type": "string",
+              "description": "英文关键词",
+              "example": "ada"
+            },
+            "allowEmptyValue": true,
+            "example": "ada"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": "integer",
+                      "format": "int64",
+                      "description": "词条总数",
+                      "example": 1
+                    },
+                    "shown": {
+                      "type": "integer",
+                      "format": "int64",
+                      "description": "实际返回数",
+                      "example": 1
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SearchHit"
+                      },
+                      "maxItems": 300
+                    }
+                  },
+                  "required": [
+                    "total",
+                    "shown",
+                    "items"
+                  ]
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "成功",
+                    "value": {
+                      "total": 1,
+                      "shown": 1,
+                      "items": [
+                        {
+                          "ID": 12,
+                          "LID": 1,
+                          "WORD": "adapt",
+                          "IPA": "/əˈdæpt/",
+                          "MEANING": "v. 适应；改编；调整",
+                          "SOURCE": "内置示例",
+                          "EXCHANGE": "d:adapted/i:adapting/p:adapted/3:adapts",
+                          "NAME": "阅读第一单元"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "缺少必填查询参数 q",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameworkError"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "框架错误示意",
+                    "value": {
+                      "timestamp": "2026-12-13T12:00:00.000Z",
+                      "status": 400,
+                      "error": "Bad Request",
+                      "path": "/api/search"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请先登录",
+                    "value": {
+                      "message": "请先登录"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sample": {
+      "get": {
+        "tags": [
+          "词典查询"
+        ],
+        "operationId": "sample",
+        "summary": "获取示例单词",
+        "description": "允许匿名访问。\n\n按拼写升序读取最多 12 个内置示例。",
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LexiconSample"
+                  },
+                  "maxItems": 12
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "成功",
+                    "value": [
+                      {
+                        "WORD": "adapt",
+                        "IPA": "/əˈdæpt/",
+                        "MEANING": "v. 适应；改编；调整",
+                        "SOURCE": "内置示例",
+                        "EXCHANGE": "d:adapted/i:adapting/p:adapted/3:adapts"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lookup": {
+      "post": {
+        "tags": [
+          "词典查询"
+        ],
+        "operationId": "lookup",
+        "summary": "批量查询词典",
+        "description": "需要登录。\n\n请求体为字符串数组，按输入顺序返回并保留重复项。优先精确匹配，多字符且非全大写时允许小写回退。未命中时释义为空，来源为待补全。\n\n每项最长 120 个字符。不存在的拼写仍占一个位置。照片中的 harbo(u)r 由前端先展开为 harbor 和 harbour。该接口不写入词表。",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WordItem"
+                  },
+                  "maxItems": 1000
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "成功",
+                    "value": [
+                      {
+                        "word": "adapt",
+                        "ipa": "/əˈdæpt/",
+                        "meaning": "v. 适应；改编；调整",
+                        "source": "内置示例",
+                        "exchange": "d:adapted/i:adapting/p:adapted/3:adapts"
+                      },
+                      {
+                        "word": "zzexampleword",
+                        "ipa": "",
+                        "meaning": "",
+                        "source": "待补全",
+                        "exchange": ""
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "每批最多 1000 条；字段过长",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "每批最多 1000 条",
+                    "value": {
+                      "message": "每批最多 1000 条"
+                    }
+                  },
+                  "case2": {
+                    "summary": "字段过长",
+                    "value": {
+                      "message": "字段过长"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请先登录",
+                    "value": {
+                      "message": "请先登录"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "description": "英文单词或短语",
+                  "example": "harbor",
+                  "maxLength": 120
+                },
+                "maxItems": 1000
+              },
+              "examples": {
+                "case1": {
+                  "summary": "命中及未命中",
+                  "value": [
+                    "adapt",
+                    "zzexampleword"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ocr": {
+      "post": {
+        "tags": [
+          "图片识别"
+        ],
+        "operationId": "ocr",
+        "summary": "识别单张单词照片",
+        "description": "需要登录。\n\n表单字段 image 为单个非空文件。文件上限 12 MB，请求上限 13 MB。识别进程超时 45 秒。返回原始文本，词条筛选和拼写展开由前端执行。\n\n在 Body 中选择 form-data，image 类型选 File 并选择本地图片。不手填 multipart 边界。多张图片需逐张请求。缺少 image 可能返回框架层 400。",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string",
+                      "description": "识别原文",
+                      "example": "harbor\napple"
+                    }
+                  },
+                  "required": [
+                    "text"
+                  ]
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "成功",
+                    "value": {
+                      "text": "adapt\nzzexampleword"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "图片应小于 12 MB；识别超时，请裁小图片重试；无法识别图片，请确认英文 OCR 组件已安装，或手动输入",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "图片应小于 12 MB",
+                    "value": {
+                      "message": "图片应小于 12 MB"
+                    }
+                  },
+                  "case2": {
+                    "summary": "识别超时，请裁小图片重试",
+                    "value": {
+                      "message": "识别超时，请裁小图片重试"
+                    }
+                  },
+                  "case3": {
+                    "summary": "无法识别图片，请确认英文 OCR 组件已安装，或手动输入",
+                    "value": {
+                      "message": "无法识别图片，请确认英文 OCR 组件已安装，或手动输入"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请先登录",
+                    "value": {
+                      "message": "请先登录"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "上传文件或请求超过服务端限制",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameworkError"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "框架错误示意",
+                    "value": {
+                      "timestamp": "2026-12-13T12:00:00.000Z",
+                      "status": 413,
+                      "error": "Payload Too Large",
+                      "path": "/api/ocr"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "image": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "待识别图片"
+                  }
+                },
+                "required": [
+                  "image"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ocr/languages": {
+      "get": {
+        "tags": [
+          "图片识别"
+        ],
+        "operationId": "ocrLanguages",
+        "summary": "查询识别引擎及语言",
+        "description": "需要登录。\n\nWindows 返回语言列表。其他平台固定返回 tesseract 和 english=true，不执行安装检测。",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "engine": {
+                      "type": "string",
+                      "description": "识别引擎",
+                      "example": "tesseract"
+                    },
+                    "english": {
+                      "type": "boolean",
+                      "description": "支持英文识别",
+                      "example": true
+                    },
+                    "languages": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "语言标识",
+                        "example": "en-US"
+                      }
+                    }
+                  },
+                  "required": [
+                    "engine",
+                    "english"
+                  ]
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "成功",
+                    "value": {
+                      "engine": "tesseract",
+                      "english": true
+                    }
+                  },
+                  "case2": {
+                    "summary": "Windows 语言列表示例",
+                    "value": {
+                      "engine": "en-US",
+                      "english": true,
+                      "languages": [
+                        "en-US",
+                        "zh-Hans-CN"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请先登录",
+                    "value": {
+                      "message": "请先登录"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "Session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "JSESSIONID",
+        "description": "登录成功由 Set-Cookie 下发，同一主机保留 Cookie。默认会话超时与 Cookie 存活时间为 30 天。"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "错误原因",
+            "example": "请先登录"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "WordItem": {
+        "type": "object",
+        "properties": {
+          "word": {
+            "type": "string",
+            "description": "英文单词或短语",
+            "example": "harbor",
+            "maxLength": 120
+          },
+          "ipa": {
+            "type": "string",
+            "description": "国际音标",
+            "example": "/ˈhɑːrbər/",
+            "maxLength": 2000
+          },
+          "meaning": {
+            "type": "string",
+            "description": "中文释义，可留空",
+            "example": "n. 港口；避风港",
+            "maxLength": 50000
+          },
+          "source": {
+            "type": "string",
+            "description": "来源，例如 ECDICT、校订或手动录入。手动录入的释义不受启动校订影响。",
+            "example": "ECDICT",
+            "maxLength": 200
+          },
+          "exchange": {
+            "type": "string",
+            "description": "ECDICT 词形变化串",
+            "example": "s:harbors",
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "word"
+        ]
+      },
+      "List": {
+        "type": "object",
+        "properties": {
+          "ID": {
+            "type": "integer",
+            "format": "int64",
+            "description": "词表 ID",
+            "example": 1
+          },
+          "NAME": {
+            "type": "string",
+            "description": "词表名称",
+            "example": "阅读第一单元",
+            "maxLength": 100
+          },
+          "TOTAL": {
+            "type": "integer",
+            "format": "int64",
+            "description": "词条总数",
+            "example": 1
+          }
+        },
+        "required": [
+          "ID",
+          "NAME",
+          "TOTAL"
+        ]
+      },
+      "Entry": {
+        "type": "object",
+        "properties": {
+          "ID": {
+            "type": "integer",
+            "format": "int64",
+            "description": "词条 ID",
+            "example": 12
+          },
+          "LID": {
+            "type": "integer",
+            "format": "int64",
+            "description": "词表 ID",
+            "example": 1
+          },
+          "WORD": {
+            "type": "string",
+            "description": "英文单词或短语",
+            "example": "harbor",
+            "maxLength": 120
+          },
+          "IPA": {
+            "type": "string",
+            "description": "国际音标",
+            "example": "/ˈhɑːrbər/",
+            "maxLength": 2000,
+            "nullable": true
+          },
+          "MEANING": {
+            "type": "string",
+            "description": "中文释义，可留空",
+            "example": "n. 港口；避风港",
+            "maxLength": 50000,
+            "nullable": true
+          },
+          "SOURCE": {
+            "type": "string",
+            "description": "释义来源",
+            "example": "ECDICT",
+            "maxLength": 200,
+            "nullable": true
+          },
+          "EXCHANGE": {
+            "type": "string",
+            "description": "ECDICT 词形变化串",
+            "example": "s:harbors",
+            "maxLength": 2000,
+            "nullable": true
+          }
+        },
+        "required": [
+          "ID",
+          "LID",
+          "WORD",
+          "IPA",
+          "MEANING",
+          "SOURCE",
+          "EXCHANGE"
+        ]
+      },
+      "SearchHit": {
+        "type": "object",
+        "properties": {
+          "ID": {
+            "type": "integer",
+            "format": "int64",
+            "description": "词条 ID",
+            "example": 12
+          },
+          "LID": {
+            "type": "integer",
+            "format": "int64",
+            "description": "词表 ID",
+            "example": 1
+          },
+          "WORD": {
+            "type": "string",
+            "description": "英文单词或短语",
+            "example": "harbor",
+            "maxLength": 120
+          },
+          "IPA": {
+            "type": "string",
+            "description": "国际音标",
+            "example": "/ˈhɑːrbər/",
+            "maxLength": 2000,
+            "nullable": true
+          },
+          "MEANING": {
+            "type": "string",
+            "description": "中文释义，可留空",
+            "example": "n. 港口；避风港",
+            "maxLength": 50000,
+            "nullable": true
+          },
+          "SOURCE": {
+            "type": "string",
+            "description": "释义来源",
+            "example": "ECDICT",
+            "maxLength": 200,
+            "nullable": true
+          },
+          "EXCHANGE": {
+            "type": "string",
+            "description": "ECDICT 词形变化串",
+            "example": "s:harbors",
+            "maxLength": 2000,
+            "nullable": true
+          },
+          "NAME": {
+            "type": "string",
+            "description": "词表名称",
+            "example": "阅读第一单元",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "ID",
+          "LID",
+          "WORD",
+          "IPA",
+          "MEANING",
+          "SOURCE",
+          "EXCHANGE",
+          "NAME"
+        ]
+      },
+      "AdminUser": {
+        "type": "object",
+        "properties": {
+          "ID": {
+            "type": "integer",
+            "format": "int64",
+            "description": "账号 ID",
+            "example": 2
+          },
+          "EMAIL": {
+            "type": "string",
+            "description": "邮箱，去除首尾空格并转成小写",
+            "example": "reader@example.com",
+            "maxLength": 254,
+            "format": "email"
+          },
+          "ENABLED": {
+            "type": "boolean",
+            "description": "是否启用",
+            "example": true
+          },
+          "VERIFIED": {
+            "type": "boolean",
+            "description": "是否完成邮箱验证",
+            "example": true
+          }
+        },
+        "required": [
+          "ID",
+          "EMAIL",
+          "ENABLED",
+          "VERIFIED"
+        ]
+      },
+      "LexiconSample": {
+        "type": "object",
+        "properties": {
+          "WORD": {
+            "type": "string",
+            "description": "英文单词或短语",
+            "example": "harbor",
+            "maxLength": 120
+          },
+          "IPA": {
+            "type": "string",
+            "description": "国际音标",
+            "example": "/ˈhɑːrbər/",
+            "maxLength": 2000,
+            "nullable": true
+          },
+          "MEANING": {
+            "type": "string",
+            "description": "中文释义，可留空",
+            "example": "n. 港口；避风港",
+            "maxLength": 50000,
+            "nullable": true
+          },
+          "SOURCE": {
+            "type": "string",
+            "description": "来源",
+            "example": "内置示例"
+          },
+          "EXCHANGE": {
+            "type": "string",
+            "description": "ECDICT 词形变化串",
+            "example": "s:harbors",
+            "maxLength": 2000,
+            "nullable": true
+          }
+        },
+        "required": [
+          "WORD",
+          "IPA",
+          "MEANING",
+          "SOURCE",
+          "EXCHANGE"
+        ]
+      },
+      "ImportRequest": {
+        "type": "object",
+        "properties": {
+          "listId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "已有词表 ID。新建时省略或填 null",
+            "example": null,
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "description": "新建时必填，1 至 100 个字符。传 listId 时忽略。",
+            "example": "阅读第一单元",
+            "maxLength": 100
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WordItem"
+            },
+            "maxItems": 1000
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "name"
+            ]
+          },
+          {
+            "required": [
+              "listId"
+            ],
+            "properties": {
+              "listId": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          }
+        ]
+      },
+      "ImportResult": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "词表 ID",
+            "example": 1
+          },
+          "added": {
+            "type": "integer",
+            "format": "int64",
+            "description": "成功新增",
+            "example": 1
+          },
+          "duplicates": {
+            "type": "integer",
+            "format": "int64",
+            "description": "重复跳过",
+            "example": 0
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int64",
+            "description": "新增且缺少释义的词条数，已包含在 added 中",
+            "example": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int64",
+            "description": "空白跳过",
+            "example": 0
+          }
+        },
+        "required": [
+          "id",
+          "added",
+          "duplicates",
+          "pending",
+          "skipped"
+        ]
+      },
+      "FrameworkError": {
+        "type": "object",
+        "description": "Spring 默认错误结构，具体字段取决于运行环境。",
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

@@ -24,7 +24,7 @@ class SearchTest {
 
 	@Autowired MockMvc mvc;
 	@Autowired JdbcTemplate db;
-	@Autowired Accounts accounts;
+	@Autowired PasswordHasher passwords;
 
 	MockHttpSession session;
 
@@ -34,7 +34,7 @@ class SearchTest {
 		db.update("delete from lists");
 		db.update("delete from token");
 		db.update("delete from account");
-		db.update("insert into account(email,hash,verified,enabled,admin) values(?,?,true,true,false)", "find@example.com", accounts.newHash("password123"));
+		db.update("insert into account(email,hash,verified,enabled,admin) values(?,?,true,true,false)", "find@example.com", passwords.newHash("password123"));
 		long uid = db.queryForObject("select id from account where email=?", Long.class, "find@example.com");
 		db.update("insert into lists(uid,name) values(?,?)", uid, "查词测试");
 		long lid = db.queryForObject("select id from lists where uid=?", Long.class, uid);
@@ -43,7 +43,7 @@ class SearchTest {
 		db.update("insert into entries(lid,word,ipa,meaning,source,exchange) values(?,?,?,?,?,?)", lid, "Keep", "", "保留", "ECDICT", "");
 
 		// 另一个账号的词表，不能出现在 test 的搜索结果里
-		db.update("insert into account(email,hash,verified,enabled,admin) values(?,?,true,true,false)", "other@example.com", accounts.newHash("password123"));
+		db.update("insert into account(email,hash,verified,enabled,admin) values(?,?,true,true,false)", "other@example.com", passwords.newHash("password123"));
 		long other = db.queryForObject("select id from account where email=?", Long.class, "other@example.com");
 		db.update("insert into lists(uid,name) values(?,?)", other, "别人的词表");
 		long otherList = db.queryForObject("select id from lists where uid=?", Long.class, other);

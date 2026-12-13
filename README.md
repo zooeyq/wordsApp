@@ -58,9 +58,36 @@ scripts\import-lexicon.cmd        :: 导入前先停掉后端，H2 同一时刻�
 
 `lexicon.exchange` 存 ECDICT 原样的词形变化串，形如 `i:going/p:went/d:gone/3:goes`（p 过去式、d 过去分词、i 现在分词、3 三单、s 复数、r 比较级、t 最高级），由前端 `formsOf()` 转成「过去式 went · 过去分词 gone」显示。老库升级时 `schema.sql` 里的 `alter table ... add column if not exists exchange` 会自动补列。
 
+### 释义校订
+
+ECDICT 个别词条本身缺义项，例如 `loophole` 只收了「枪眼、小窗、换气孔」，没有「漏洞」；`clone` 只有「无性系」，没有「克隆」。这类缺口不是导入脚本截断造成的（`tidy()` 的 3 行上限只影响不到 1% 的词），换词库也补不齐，所以用一张人工校订表兜底：`src/main/resources/corrections.tsv`，每行 `单词<TAB>完整释义`，`#` 开头是注释。
+
+后端启动时会把表里的词写进 `lexicon`（`source='校订'`），并同步刷新 `entries` 里来自 ECDICT 的旧释义；用户在界面里手动改过的词条（`source='手动录入'`）不会被覆盖，`lexicon` 原有的音标和词形变化也会保留。目前收录 loophole、clone、cyberspace、learned、bait、bitch 六个词；遇到新的缺义项，加一行后重新打包并重启即可。
+
+## 代码导航
+
+前端代码位于 `frontend/src`。
+
+| 功能 | 文件 |
+| --- | --- |
+| 页面切换、账户状态、弹窗和保存后的刷新 | `App.vue` |
+| 首页、词表详情、查词、共用的单词行 | `CollectionView.vue`、`ListView.vue`、`SearchView.vue`、`EntryTable.vue` |
+| 词表加载、分页和末页计算 | `useWordList.ts` |
+| 账户表单、导入核对、照片文本解析 | `AccountPanel.vue`、`ImportPanel.vue`、`wordParser.ts` |
+| 打印选择、预览和打印内容 | `PrintPanel.vue`、`printPlan.ts`。每张非空词表按选中的模式生成内容，实际页数由浏览器决定 |
+
+后端代码位于 `src/main/java/app/words`。
+
+- `Accounts` 接收账户请求，`AccountService` 处理注册、激活、重置、邀请和管理操作。`AccountSession` 校验登录状态与管理员身份，`PasswordHasher` 管理密码派生和比对，`AttemptLimiter` 限制请求频率，`MailService` 负责邮件投递。
+- `Notebook` 接收词表、查词和图片识别请求。`WordListService` 负责归属检查、分页、搜索和导入事务。
+- `LexiconService` 按输入顺序返回查询结果。`LexiconInitializer` 在启动时加载示例和校订释义。
+- `OcrService` 调用识别引擎，Windows 脚本位于 `scripts/ocr.ps1`。`ProjectPaths` 负责定位项目资源。
+
 ## 测试
 
-后端 `mvn test` 会起一个内存 H2 跑 19 个测试：PBKDF2 派生与校验、项目根目录解析（`AccountsTest`），接口冒烟与鉴权边界（`ApiTest`：`/api/setup`、`/api/sample`、未登录访问 `/api/me`、`/api/lists`、`/api/import`、`/api/lookup`、`/api/admin*`），词表分页（`PaginationTest`：首屏与末页条数、页码越界收敛、`size=0` 取全量、未登录 401），以及搜索截断（`SearchTest`：350 条命中只返回前 300 条但 `total` 仍报 350、大小写不敏感、不越权搜他人词条）。测试不碰 `data/words.mv.db`，也不会写 `data/mailbox.txt`。前端在 `frontend` 目录跑 `npm run build`，其中 `vue-tsc --noEmit` 做类型检查。
+在项目根目录运行 `mvn test`。测试使用内存 H2，账户流程通过测试邮箱接收验证码，不读写正式词库或发送真实邮件。
+
+在 `frontend` 目录使用 Node.js 24 运行 `npm test`，检查可选拼写、短语、照片杂行和打印分组。运行 `npm run build` 执行 TypeScript 类型检查和生产构建。
 
 ## 构建与部署
 

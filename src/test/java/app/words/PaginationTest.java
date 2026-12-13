@@ -24,7 +24,7 @@ class PaginationTest {
 
 	@Autowired MockMvc mvc;
 	@Autowired JdbcTemplate db;
-	@Autowired Accounts accounts;
+	@Autowired PasswordHasher passwords;
 
 	long listId;
 	MockHttpSession session;
@@ -35,7 +35,7 @@ class PaginationTest {
 		db.update("delete from lists");
 		db.update("delete from token");
 		db.update("delete from account");
-		db.update("insert into account(email,hash,verified,enabled,admin) values(?,?,true,true,false)", "page@example.com", accounts.newHash("password123"));
+		db.update("insert into account(email,hash,verified,enabled,admin) values(?,?,true,true,false)", "page@example.com", passwords.newHash("password123"));
 		long uid = db.queryForObject("select id from account where email=?", Long.class, "page@example.com");
 		db.update("insert into lists(uid,name) values(?,?)", uid, "分页测试");
 		listId = db.queryForObject("select id from lists where uid=?", Long.class, uid);
