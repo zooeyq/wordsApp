@@ -10,6 +10,7 @@ frontend/dist/
 # 设计与截图工具的本地运行时（配置、演示截图、验证用 PDF）
 .impeccable/
 .agents/
+/.apifox/
 
 # 本地素材（手机拍的照片，只用来测 OCR）
 Photos/
