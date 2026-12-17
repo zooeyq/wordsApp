@@ -2,7 +2,8 @@ import type { Book, Entry } from './api'
 export const MODES = [
   { key: 'zh', label: '中译英', hint: '只印中文释义' },
   { key: 'en', label: '英译中', hint: '只印英文单词' },
-  { key: 'all', label: '词表', hint: '单词 + 音标 + 释义 + 变形' },
+  { key: 'pair', label: '单词 + 释义', hint: '仅印英文单词和中文释义' },
+  { key: 'all', label: '完整词表', hint: '单词 + 音标 + 释义 + 变形' },
 ] as const
 export type PrintMode = (typeof MODES)[number]['key']
 

@@ -17,7 +17,7 @@ const pickedLists = computed(() => props.collection.filter((b) => picked.value.i
 const plan = computed(() => planPrint(pickedLists.value, modes.value, printRows.value))
 const sheets = computed(() => plan.value.sheets)
 const ready = computed(() => !loading.value && plan.value.ready)
-const previewSheet = computed(() => sheets.value[0])
+const previewSheet = computed(() => sheets.value.find((s) => s.mode === modes.value.at(-1)))
 const summary = computed(() => {
   if (!ready.value) return '正在读取词表…'
   if (!pickedLists.value.length || !modes.value.length) return '先选词表和打印内容'
@@ -89,7 +89,7 @@ function toggleMode(key: PrintMode) {
   <p class="pickshead">
     打印内容<span class="count">{{ modes.length }}/{{ MODES.length }}</span>
   </p>
-  <div class="picks">
+  <div class="picks print-modes">
     <label class="pick" v-for="m in MODES" :key="m.key">
       <input type="checkbox" :checked="modes.includes(m.key)" @change="toggleMode(m.key)" />
       <span
@@ -104,11 +104,17 @@ function toggleMode(key: PrintMode) {
     </div>
     <div class="sheet-cols">
       <p class="sheet-q" v-for="(e, i) in previewSheet.items.slice(0, 10)" :key="i">
-        <span v-if="previewSheet.mode === 'all'"
-          >{{ i + 1 }}. <b>{{ e.WORD }}</b> {{ e.MEANING }}</span
-        ><span v-else
-          >{{ i + 1 }}. {{ previewSheet.mode === 'zh' ? e.MEANING || '〔待补全〕' : e.WORD }}</span
-        ><i v-if="previewSheet.mode !== 'all'"></i>
+        {{ i + 1 }}.
+        <template v-if="previewSheet.mode === 'pair' || previewSheet.mode === 'all'">
+          <b>{{ e.WORD }}</b>
+          <template v-if="previewSheet.mode === 'all'">{{ e.IPA }}</template>
+          {{ e.MEANING || '〔待补全〕' }}
+          <template v-if="previewSheet.mode === 'all'">{{ formsOf(e.EXCHANGE) }}</template>
+        </template>
+        <template v-else>
+          {{ previewSheet.mode === 'zh' ? e.MEANING || '〔待补全〕' : e.WORD }}
+          <i></i>
+        </template>
       </p>
     </div>
   </figure>
@@ -124,15 +130,16 @@ function toggleMode(key: PrintMode) {
         <h1>{{ s.name }} · {{ MODE_LABEL[s.mode] }}</h1>
         <div class="columns" :class="s.mode">
           <div class="question" :class="s.mode" v-for="(e, i) in s.items" :key="i">
-            <template v-if="s.mode === 'all'"
-              ><span class="pn">{{ i + 1 }}.</span><b class="pw">{{ e.WORD }}</b
-              ><span class="pi" v-if="e.IPA">{{ e.IPA }}</span
-              ><span class="pz">{{ e.MEANING || '〔待补全〕' }}</span
-              ><span class="pf" v-if="formsOf(e.EXCHANGE)">{{ formsOf(e.EXCHANGE) }}</span></template
-            ><template v-else
-              >{{ i + 1 }}. {{ s.mode === 'zh' ? e.MEANING || '〔待补全〕' : e.WORD
-              }}<span class="rule"></span
-            ></template>
+            <template v-if="s.mode === 'pair' || s.mode === 'all'">
+              <span class="pn">{{ i + 1 }}.</span><b class="pw">{{ e.WORD }}</b>
+              <span class="pi" v-if="s.mode === 'all' && e.IPA">{{ e.IPA }}</span>
+              <span class="pz">{{ e.MEANING || '〔待补全〕' }}</span>
+              <span class="pf" v-if="s.mode === 'all' && formsOf(e.EXCHANGE)">{{ formsOf(e.EXCHANGE) }}</span>
+            </template>
+            <template v-else>
+              {{ i + 1 }}. {{ s.mode === 'zh' ? e.MEANING || '〔待补全〕' : e.WORD }}
+              <span class="rule"></span>
+            </template>
           </div>
         </div>
       </section>

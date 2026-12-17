@@ -20,6 +20,16 @@ test('尚未读取的词表不能视作空词表', () => {
   assert.equal(result.skipped, 0)
   assert.equal(result.ready, false)
 })
+test('单词和释义可以单独打印，也可以和练习、完整词表分份批量打印', () => {
+  const rows = { 1: entries, 2: [{ WORD: 'apple', MEANING: '苹果' }] }
+  const single = planPrint([books[0]], ['pair'], rows)
+  assert.deepEqual(single.sheets, [{ key: '1-pair', name: 'A', mode: 'pair', items: entries }])
+  const batch = planPrint(books, ['all', 'pair', 'zh'], rows)
+  assert.deepEqual(
+    batch.sheets.map((s) => s.key),
+    ['1-zh', '1-pair', '1-all', '2-zh', '2-pair', '2-all'],
+  )
+})
 test('未选择模式或只有空词表时不生成打印内容', () => {
   assert.equal(planPrint(books, [], { 1: entries, 2: entries }).sheets.length, 0)
   assert.equal(planPrint(books, ['zh'], { 1: [], 2: [] }).sheets.length, 0)

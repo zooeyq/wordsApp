@@ -771,6 +771,10 @@ input[type='checkbox'] {
   grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
   gap: 6px;
 }
+.print-modes {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-height: none;
+}
 .pick {
   border: 1px solid var(--line);
 }
@@ -798,7 +802,7 @@ input[type='checkbox'] {
   column-count: 3;
   column-gap: 18px;
 }
-.sheet.all .sheet-cols {
+.sheet:is(.pair, .all) .sheet-cols {
   column-count: 2;
 }
 .sheet-q {
@@ -1016,6 +1020,9 @@ input[type='checkbox'] {
   .sheet {
     padding: 16px;
   }
+  .print-modes {
+    grid-template-columns: 1fr;
+  }
   .pick {
     min-height: 48px;
   }
@@ -1157,16 +1164,15 @@ input[type='checkbox'] {
   .question.en .rule {
     min-height: 7mm;
   }
-  /* full sheet: word + IPA + meaning + inflections, two columns, no answer lines */
   .paper-page + .paper-page {
     break-before: page;
   }
-  .columns.all {
+  .columns:is(.pair, .all) {
     column-count: 2;
     column-gap: 6mm;
     column-rule: 1px solid var(--print-rule-3);
   }
-  .columns.all .question {
+  .columns:is(.pair, .all) .question {
     font-size: 9pt;
     padding-bottom: 1.6mm;
     margin-bottom: 2.2mm;
@@ -1190,6 +1196,11 @@ input[type='checkbox'] {
     font-size: 8.5pt;
     line-height: 1.4;
     margin-top: 0.4mm;
+  }
+  #paper .question.pair .pz {
+    display: inline;
+    margin-left: 2mm;
+    font-size: 9pt;
   }
   #paper .question .pf {
     display: block;
