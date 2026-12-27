@@ -11,6 +11,7 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -89,4 +90,25 @@ class PaginationTest {
 	void anonymousCannotPage() throws Exception {
 		mvc.perform(get("/api/lists/" + listId + "?page=1&size=100")).andExpect(status().isUnauthorized());
 	}
+
+    @Test
+    void simpleEntriesCanBeRestoredFromNormalPages() throws Exception {
+        String list = "/api/lists/" + listId;
+        long entry = db.queryForObject("select min(id) from entries where lid=?", Long.class, listId);
+        String path = list + "/entries/" + entry + "/simple";
+        mvc.perform(put(path).session(session).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"simple\":1}")).andExpect(status().isBadRequest());
+        for (boolean simple : new boolean[]{true, true, false}) {
+            mvc.perform(put(path).session(session).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"simple\":" + simple + "}")).andExpect(status().isOk());
+            mvc.perform(get(list).session(session)).andExpect(jsonPath("$.total").value(250))
+                    .andExpect(jsonPath("$.items[0].SIMPLE").value(simple));
+            mvc.perform(get(list + "?size=0").session(session))
+                    .andExpect(jsonPath("$.total").value(simple ? 249 : 250))
+                    .andExpect(jsonPath("$.items.length()").value(simple ? 249 : 250));
+        }
+        db.update("update entries set simple=true");
+        mvc.perform(get(list + "?size=0").session(session)).andExpect(jsonPath("$.total").value(0))
+                .andExpect(jsonPath("$.items").isEmpty());
+    }
 }

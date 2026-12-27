@@ -1278,7 +1278,7 @@
         ],
         "operationId": "getBook",
         "summary": "分页读取词表",
-        "description": "需要登录。\n\n按词条 ID 升序。页码自动调整到有效范围，空词表也有一页。打印时传 size=0 取全部。\n\npage 和 size 默认为 1 和 100。取全量时 size 为 max(total, 1)。响应 items[].ID 是编辑或移除需要的 entry，LID 是词表 ID。",
+        "description": "需要登录。\n\n按词条 ID 升序。页码自动调整到有效范围，空词表也有一页。打印时传 size=0 排除简单词，total 和 size 按过滤后数量计算。\n\npage 和 size 默认为 1 和 100。取全量时 size 为 max(total, 1)。响应 items[].ID 是编辑或移除需要的 entry，LID 是词表 ID。 每条记录的 SIMPLE 为布尔值，默认 false。",
         "security": [
           {
             "Session": []
@@ -1316,11 +1316,11 @@
             "name": "size",
             "in": "query",
             "required": false,
-            "description": "正数最多 1000，非正数取全部",
+            "description": "正数最多 1000，0 仅取未标记的打印词条，负数取全部",
             "schema": {
               "type": "integer",
               "format": "int64",
-              "description": "正数最多 1000，非正数取全部",
+              "description": "正数最多 1000，0 仅取未标记的打印词条，负数取全部",
               "example": 100,
               "default": 100
             },
@@ -2649,6 +2649,83 @@
           }
         }
       }
+    },
+    "/api/lists/{id}/entries/{entry}/simple": {
+      "put": {
+        "tags": [
+          "词条管理"
+        ],
+        "operationId": "setEntrySimple",
+        "summary": "标记或取消简单词",
+        "description": "登录后仅可操作自己的词条。传 {\"simple\":true} 标记，传 {\"simple\":false} 恢复。重复设置结果相同，其他词表不受影响。成功返回 200 空正文。分页和搜索读取 items[].SIMPLE（布尔值）。成功后清除该词表的打印缓存，重新请求 GET /api/lists/{id}?size=0，若 items 为空则提示无可打印词条。",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "description": "词表 ID",
+              "example": 1
+            },
+            "description": "词表 ID",
+            "example": 1
+          },
+          {
+            "name": "entry",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "description": "词条 ID",
+              "example": 12
+            },
+            "description": "词条 ID",
+            "example": 12
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功，响应体为空"
+          },
+          "400": {
+            "description": "simple 缺失或非布尔值"
+          },
+          "401": {
+            "description": "未登录或会话已失效"
+          },
+          "404": {
+            "description": "词表或词条不存在，或无访问权"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "simple"
+                ],
+                "properties": {
+                  "simple": {
+                    "type": "boolean",
+                    "description": "是否从打印中排除",
+                    "example": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2788,6 +2865,11 @@
             "example": "s:harbors",
             "maxLength": 2000,
             "nullable": true
+          },
+          "SIMPLE": {
+            "type": "boolean",
+            "description": "打印时排除",
+            "default": false
           }
         },
         "required": [
@@ -2854,6 +2936,11 @@
             "description": "词表名称",
             "example": "阅读第一单元",
             "maxLength": 100
+          },
+          "SIMPLE": {
+            "type": "boolean",
+            "description": "打印时排除",
+            "default": false
           }
         },
         "required": [

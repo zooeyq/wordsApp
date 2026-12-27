@@ -10,3 +10,4 @@ create index if not exists lexicon_source on lexicon(source);
 -- 词形变化（ECDICT exchange 列原样保存，如 i:going/p:went/d:gone/3:goes）。老库用 alter 增量补列。
 alter table lexicon add column if not exists exchange varchar;
 alter table entries add column if not exists exchange varchar;
+alter table entries add column if not exists simple boolean default false not null;

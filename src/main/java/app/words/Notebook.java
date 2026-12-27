@@ -52,6 +52,15 @@ public class Notebook {
         wordLists.remove(id, entry, uid(request));
     }
 
+    @PutMapping("/lists/{id}/entries/{entry}/simple")
+    public void setSimple(@PathVariable long id, @PathVariable long entry,
+            @RequestBody Map<String, Object> body, HttpServletRequest request) {
+        long userId = uid(request);
+        if (!(body.get("simple") instanceof Boolean simple))
+            throw Input.bad("simple 必须为布尔值");
+        wordLists.setSimple(id, entry, simple, userId);
+    }
+
     @PutMapping("/lists/{id}/entries/{entry}")
     public void edit(@PathVariable long id, @PathVariable long entry, @RequestBody WordItem e,
             HttpServletRequest request) {

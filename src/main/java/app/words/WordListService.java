@@ -32,6 +32,12 @@ class WordListService {
 
     Map<String, Object> list(long id, int page, int size, long userId) {
         requireOwner(id, userId);
+        // size=0 is the print view. Keep marked entries accessible in normal pages.
+        if (size == 0) {
+            var rows = db.queryForList("select * from entries where lid=? and simple=false order by id", id);
+            return Map.of("total", rows.size(), "page", 1, "size", Math.max(rows.size(), 1),
+                    "pages", 1, "items", rows);
+        }
         int total = db.queryForObject("select count(*) from entries where lid=?", Integer.class, id);
         int pageSize = size <= 0 ? Math.max(total, 1) : Math.min(size, 1000);
         int pages = Math.max(1, (total + pageSize - 1) / pageSize);
@@ -56,6 +62,12 @@ class WordListService {
     void remove(long id, long entry, long userId) {
         requireOwner(id, userId);
         db.update("delete from entries where lid=? and id=?", id, entry);
+    }
+
+    void setSimple(long id, long entry, boolean simple, long userId) {
+        requireOwner(id, userId);
+        if (db.update("update entries set simple=? where lid=? and id=?", simple, id, entry) == 0)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "词条不存在");
     }
 
     void edit(long id, long entry, WordItem e, long userId) {
