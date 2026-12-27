@@ -2,44 +2,39 @@
 import Icon from './Icon.vue'
 import { computed, ref, onMounted } from 'vue'
 import { api, formsOf, type Book, type Entry, type Page } from './api'
-import { MODES, planPrint, type PrintMode } from './printPlan'
-const props = defineProps<{ collection: Book[]; samples: Entry[]; selected?: number }>()
+import { bookPrintHint, MODES, planPrint, summarizePrint, type PrintMode } from './printPlan'
+const props = defineProps<{
+  collection: Book[]
+  samples: Entry[]
+  selected?: number
+  cache: Partial<Record<number, Entry[]>>
+}>()
 const emit = defineEmits<{ error: [error: unknown]; close: [] }>()
 const loading = ref(false)
 const picked = ref(
   props.collection.filter((b) => props.selected == null || b.ID === props.selected).map((b) => b.ID),
 )
 const modes = ref<PrintMode[]>(['zh'])
-const printRows = ref<Partial<Record<number, Entry[]>>>({})
 const MODE_LABEL = Object.fromEntries(MODES.map((m) => [m.key, m.label]))
 const pickedLists = computed(() => props.collection.filter((b) => picked.value.includes(b.ID)))
 
-const plan = computed(() => planPrint(pickedLists.value, modes.value, printRows.value))
+const plan = computed(() => planPrint(pickedLists.value, modes.value, props.cache))
 const sheets = computed(() => plan.value.sheets)
 const ready = computed(() => !loading.value && plan.value.ready)
 const previewSheet = computed(() => sheets.value.find((s) => s.mode === modes.value.at(-1)))
-const summary = computed(() => {
-  if (!ready.value) return '正在读取词表…'
-  if (!pickedLists.value.length || !modes.value.length) return '先选词表和打印内容'
-  if (!sheets.value.length) return '所选词表均为空，请选择有单词的词表'
-  const skipped = plan.value.skipped
-  const note = skipped ? '（已跳过 ' + skipped + ' 个空词表）' : ''
-  return (
-    'A4 纵向 · 共 ' +
-    sheets.value.length +
-    ' 份 · ' +
-    (pickedLists.value.length - skipped) +
-    ' 个词表 × ' +
-    modes.value.length +
-    ' 种内容' +
-    note
-  )
-})
+const info = computed(() =>
+  summarizePrint(pickedLists.value, modes.value, props.cache, plan.value, loading.value),
+)
+const summary = computed(() => info.value.summary)
+const emptyReason = computed(() => info.value.emptyReason)
+
 async function entriesFor(b: Book) {
-  const seen = printRows.value[b.ID]
+  const seen = props.cache[b.ID]
   if (seen) return seen
-  const list = b.ID ? (await api<Page>('lists/' + b.ID + '?size=0')).items : props.samples
-  printRows.value[b.ID] = list
+  const list = b.ID
+    ? (await api<Page>('lists/' + b.ID + '?size=0')).items
+    : props.samples.filter((e) => !e.SIMPLE)
+  props.cache[b.ID] = list
   return list
 }
 async function loadSelected() {
@@ -47,7 +42,7 @@ async function loadSelected() {
   try {
     for (const book of pickedLists.value) await entriesFor(book)
   } catch (error) {
-    picked.value = picked.value.filter((id) => printRows.value[id] !== undefined)
+    picked.value = picked.value.filter((id) => props.cache[id] !== undefined)
     emit('error', error)
   } finally {
     loading.value = false
@@ -82,7 +77,7 @@ function toggleMode(key: PrintMode) {
         @change="toggleList(b)"
       />
       <span
-        >{{ b.NAME }}<small>{{ b.TOTAL }} 个词</small></span
+        >{{ b.NAME }}<small>{{ bookPrintHint(b, cache[b.ID]) }}</small></span
       >
     </label>
   </div>
@@ -118,6 +113,7 @@ function toggleMode(key: PrintMode) {
       </p>
     </div>
   </figure>
+  <p class="print-empty" aria-live="polite" v-else-if="emptyReason">{{ emptyReason }}</p>
   <div class="sheetfoot">
     <p class="caption">{{ summary }}</p>
     <button class="primary" :disabled="!ready || !sheets.length" @click="print">

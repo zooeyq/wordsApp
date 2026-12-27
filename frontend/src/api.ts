@@ -10,12 +10,20 @@ export interface Book {
 }
 export interface Entry {
   ID: number
+  LID?: number
   WORD: string
   IPA: string
   MEANING: string
   SOURCE: string
   EXCHANGE?: string
   NAME?: string
+  SIMPLE?: boolean
+}
+export function entrySimpleKey(entry: Pick<Entry, 'ID' | 'LID'>, fallbackListId?: number) {
+  return `${entry.LID ?? fallbackListId ?? 0}:${entry.ID}`
+}
+export function setEntrySimple(listId: number, entryId: number, simple: boolean) {
+  return api<void>(`lists/${listId}/entries/${entryId}/simple`, { simple }, 'PUT')
 }
 export interface Draft {
   word: string
