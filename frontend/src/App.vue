@@ -1,20 +1,36 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import Icon from './Icon.vue'
 import AccountPanel from './AccountPanel.vue'
 import ImportPanel from './ImportPanel.vue'
-import { api, type Book, type Entry, type User } from './api'
+import { api, entrySimpleKey, setEntrySimple, type Book, type Entry, type User } from './api'
 import CollectionView from './CollectionView.vue'
 import ListView from './ListView.vue'
 import SearchView from './SearchView.vue'
 import PrintPanel from './PrintPanel.vue'
+import { invalidatePrintCache } from './printPlan'
 import { useWordList } from './useWordList'
 const user = ref<User | null>(null),
   books = ref<Book[]>([]),
   samples = ref<Entry[]>([])
 
-const { active, page, rows, listTotal, pageNo, pagePages, home, open, goPage, lastPage } =
-  useWordList(samples)
+const {
+  active,
+  page,
+  rows,
+  listTotal,
+  pageNo,
+  pagePages,
+  home,
+  open,
+  goPage,
+  reload,
+  patchSimple,
+  lastPage,
+} = useWordList(samples)
+const printCache = reactive<Partial<Record<number, Entry[]>>>({})
+const pendingSimple = ref<string[]>([])
+const searchVersion = ref(0)
 const dialog = ref<HTMLDialogElement>(),
   panel = ref(''),
   notice = ref(''),
@@ -74,6 +90,7 @@ function library() {
 async function init() {
   home()
   books.value = []
+  invalidatePrintCache(printCache)
   try {
     user.value = await api<User>('me')
   } catch (e) {
@@ -102,6 +119,7 @@ function editEntry(entry: Entry) {
 }
 function show(which: string) {
   notice.value = ''
+  bad.value = false
   panel.value = which
   dialog.value?.showModal()
   dialog.value?.focus()
@@ -122,6 +140,7 @@ async function changed() {
 /** 保存后回到这张词表：编辑留在原页，导入跳到末页（新词按 id 升序排在最后） */
 async function saved(id: number, message: string, last = false) {
   const was = page.value === 'list' && active.value?.ID === id ? pageNo.value : 1
+  invalidatePrintCache(printCache, id)
   close()
   await refresh()
   const book = books.value.find((x) => x.ID === id)
@@ -147,7 +166,9 @@ async function saveName() {
 }
 async function removeBook() {
   if (!active.value || !confirm('删除整张词表及其中的单词？')) return
-  await api('lists/' + active.value.ID, undefined, 'DELETE')
+  const id = active.value.ID
+  await api('lists/' + id, undefined, 'DELETE')
+  invalidatePrintCache(printCache, id)
   close()
   await refresh()
   await firstBook()
@@ -163,6 +184,42 @@ async function editWord(remove = false) {
     remove ? 'DELETE' : 'PUT',
   )
   await saved(id, remove ? '已移除' : '已保存')
+}
+async function toggleSimple(entry: Entry, fallbackListId?: number): Promise<boolean> {
+  const listId = entry.LID ?? fallbackListId
+  if (!user.value || !listId) return false
+  const key = entrySimpleKey(entry, listId)
+  if (pendingSimple.value.includes(key)) return false
+  const nextSimple = !entry.SIMPLE
+  pendingSimple.value = [...pendingSimple.value, key]
+  notice.value = ''
+  bad.value = false
+  try {
+    await setEntrySimple(listId, entry.ID, nextSimple)
+    invalidatePrintCache(printCache, listId)
+    patchSimple(listId, entry.ID, nextSimple)
+    bad.value = false
+    notice.value = nextSimple
+      ? `已将「${entry.WORD}」标记为简单词，打印时将排除`
+      : `已取消「${entry.WORD}」的简单词标记`
+    if (active.value?.ID === listId) {
+      try {
+        await reload(listId)
+      } catch (refreshError) {
+        report(refreshError)
+      }
+    }
+    return true
+  } catch (e) {
+    report(e)
+    return false
+  } finally {
+    pendingSimple.value = pendingSimple.value.filter((k) => k !== key)
+  }
+}
+async function handleSearchToggleSimple(entry: Entry) {
+  const ok = await toggleSimple(entry, entry.LID)
+  if (ok) searchVersion.value++
 }
 </script>
 <template>
@@ -205,7 +262,10 @@ async function editWord(remove = false) {
         v-model="query"
         :logged-in="!!user"
         :samples="samples"
+        :pending-simple="pendingSimple"
+        :refresh-token="searchVersion"
         @error="report"
+        @toggle-simple="handleSearchToggleSimple"
       />
       <ListView
         v-else-if="active"
@@ -216,10 +276,12 @@ async function editWord(remove = false) {
         :page-no="pageNo"
         :page-pages="pagePages"
         :busy="busy"
+        :pending-simple="pendingSimple"
         @manage="manageList"
         @import-words="privatePanel('导入单词')"
         @print="openPrint(active?.ID)"
         @edit="editEntry"
+        @toggle-simple="(entry) => toggleSimple(entry, active?.ID)"
         @paginate="(n) => run(() => paginate(n))"
       />
       <p v-else-if="busy" class="empty" role="status">正在读取词表…</p>
@@ -279,6 +341,7 @@ async function editWord(remove = false) {
         :collection="collection"
         :samples="samples"
         :selected="printId"
+        :cache="printCache"
         @error="report"
         @close="close"
       />
