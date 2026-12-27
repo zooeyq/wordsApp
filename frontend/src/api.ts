@@ -46,6 +46,11 @@ export interface Search {
   shown: number
   items: Entry[]
 }
+/** 导入预览中的单词样例：有效单词及中文释义 */
+export interface TransferSample {
+  word: string
+  meaning: string
+}
 /** 导出的单词本文件（v1）：只包含词表名和词条学习内容，不含账号身份或内部 ID */
 export interface TransferListPreview {
   name: string
@@ -58,6 +63,7 @@ export interface TransferListPreview {
   sameNameDuplicate: number
   fileDuplicate: number
   suggestedNewName: string
+  samples: TransferSample[]
 }
 export interface TransferPreview {
   format: string

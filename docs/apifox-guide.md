@@ -27,7 +27,7 @@
 | 步骤 | 请求与检查 |
 | --- | --- |
 | 导出 | 登录后调用 `GET /api/lists/export`。不传 `ids` 导出全部，传 `ids=1,2` 导出指定词表（最多 100 个，传空值或非正整数返回 400）。响应是附件下载，检查 `Content-Disposition`、`Cache-Control: no-store`、`X-Content-Type-Options: nosniff`；保存响应正文为 `.json` 文件。响应只含词表名和词条内容，不含账号身份或内部 ID。 |
-| 预览 | 把导出文件原样作为 `POST /api/lists/import/preview` 的 JSON 请求体（不超过 5 MB，UTF-8，兼容 BOM）。检查 `lists[].entries/valid/failed/simple`、`exists`（是否同名）、`existingCount`、`sameNameDuplicate`、`fileDuplicate` 和 `suggestedNewName`；预览不写库。 |
+| 预览 | 把导出文件原样作为 `POST /api/lists/import/preview` 的 JSON 请求体（不超过 5 MB，UTF-8，兼容 BOM）。检查 `lists[].entries/valid/failed/simple`、`exists`（是否同名）、`existingCount`、`sameNameDuplicate`、`fileDuplicate`、`suggestedNewName` 和 `samples`（前 5 个有效单词及中文释义，不足 5 个全部返回）；预计重复数合并 = `sameNameDuplicate + fileDuplicate`、另存 = `fileDuplicate`，与实际导入结果一致；预览不写库。 |
 | 导入 | `POST /api/lists/import`，请求体为 `{"file": 导出文件内容, "targets": [{"index":0,"mode":"merge"}]}`。mode 选 `merge`（合并到同名词表，不存在则新建）或 `new`（另存为新词表，可带 `name`，不传则自动生成唯一名）；也可省略 targets，同名默认合并、不同名默认新建。外层包装最大 6 MB，内嵌 file 仍不超过 5 MB。 |
 | 核对 | 记录返回的 `lists[].listId` 和 `totals.added/duplicates/failed`。重复单词默认跳过且不覆盖已有释义与 simple 标记；再导一次同文件应全部计入 duplicates。失败或校验错误整单回滚，不改变原有词表；用户传别人的词表 ID 导出返回 404。 |
 

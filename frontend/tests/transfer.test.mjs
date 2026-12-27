@@ -4,6 +4,7 @@ import {
   buildTargets,
   defaultDecisions,
   duplicateEstimate,
+  duplicateForMode,
   exportNotice,
   firstTouchedListId,
   sanitizeExportFile,
@@ -25,6 +26,10 @@ const preview = {
       sameNameDuplicate: 1,
       fileDuplicate: 1,
       suggestedNewName: '核心词（2）',
+      samples: [
+        { word: 'adapt', meaning: '适应' },
+        { word: 'harbor', meaning: '港口' },
+      ],
     },
     {
       name: '新词表',
@@ -37,6 +42,7 @@ const preview = {
       sameNameDuplicate: 0,
       fileDuplicate: 0,
       suggestedNewName: '新词表',
+      samples: [],
     },
   ],
   totals: { lists: 2, entries: 3, valid: 3, failed: 0, simple: 1 },
@@ -52,6 +58,11 @@ test('重复数量：合并计入同名词表重复，另存只算文件内重�
   assert.equal(duplicateEstimate(preview.lists[0], { mode: 'merge', name: '' }), 2)
   assert.equal(duplicateEstimate(preview.lists[0], { mode: 'new', name: '核心词副本' }), 1)
   assert.equal(duplicateEstimate(preview.lists[1], { mode: 'new', name: '新词表' }), 0)
+  // 与具体模式一一对应，供预览界面分别展示两种选择的预计重复数
+  assert.equal(duplicateForMode(preview.lists[0], 'merge'), 2)
+  assert.equal(duplicateForMode(preview.lists[0], 'new'), 1)
+  assert.equal(duplicateForMode(preview.lists[1], 'merge'), 0)
+  assert.equal(duplicateForMode(preview.lists[1], 'new'), 0)
 })
 
 test('导入目标校验：名称必填且不超过 100 字，合并不带名称', () => {

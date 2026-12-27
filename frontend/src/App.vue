@@ -32,6 +32,7 @@ const {
 const printCache = reactive<Partial<Record<number, Entry[]>>>({})
 const pendingSimple = ref<string[]>([])
 const searchVersion = ref(0)
+const transferTab = ref<'export' | 'import'>('export')
 const dialog = ref<HTMLDialogElement>(),
   panel = ref(''),
   notice = ref(''),
@@ -43,7 +44,21 @@ const dialog = ref<HTMLDialogElement>(),
 const demo = computed(() => ({ ID: 0, NAME: '日常英语', TOTAL: samples.value.length }))
 const collection = computed(() => (user.value ? books.value : [demo.value]))
 const initial = computed(() => (user.value ? user.value.EMAIL.slice(0, 1).toUpperCase() : ''))
+/** 统一的登录失效处理：清理登录态并切到账号面板引导重新登录 */
+function authExpired() {
+  user.value = null
+  books.value = []
+  home()
+  invalidatePrintCache(printCache)
+  show('账号')
+  bad.value = true
+  notice.value = '登录已失效，请重新登录'
+}
 function report(e: unknown) {
+  if ((e as { status?: number }).status === 401) {
+    authExpired()
+    return
+  }
   bad.value = true
   notice.value = (e as Error).message || '操作失败'
 }
@@ -133,6 +148,11 @@ function privatePanel(which: string) {
   name.value = ''
   show(user.value ? which : '账号')
 }
+/** 打开导入 / 导出面板；新账号或从「导入词表文件」入口进入时直接定位到导入页 */
+function openTransfer(tab: 'export' | 'import') {
+  transferTab.value = tab
+  privatePanel('导入 / 导出词表')
+}
 async function changed() {
   query.value = ''
   close()
@@ -172,21 +192,20 @@ async function exportCurrent() {
   bad.value = false
   notice.value = `已导出词表「${book.NAME}」：${filename}`
 }
-function transferLoginExpired() {
-  user.value = null
-  books.value = []
-  home()
+async function transferImported(listId?: number) {
   invalidatePrintCache(printCache)
-  show('账号')
-  bad.value = true
-  notice.value = '登录已失效，请重新登录'
-}
-async function transferImported() {
-  invalidatePrintCache(printCache)
-  await refresh()
-  if (active.value) {
-    const current = books.value.find((b) => b.ID === active.value!.ID)
-    if (current) await open(current, pageNo.value)
+  try {
+    await refresh()
+    // 导入成功即打开首个导入词表，避免关闭弹窗后仍停留在空白欢迎页
+    const target = listId != null ? books.value.find((b) => b.ID === listId) : undefined
+    if (target) await open(target)
+    else if (active.value) {
+      const current = books.value.find((b) => b.ID === active.value!.ID)
+      if (current) await open(current, pageNo.value)
+      else await firstBook()
+    } else await firstBook()
+  } catch (e) {
+    report(e)
   }
 }
 async function finishedTransfer(summary: string, listId?: number) {
@@ -292,7 +311,7 @@ async function handleSearchToggleSimple(entry: Entry) {
       @open="(book) => run(() => selectBook(book))"
       @create="privatePanel('新建词表')"
       @print="openPrint()"
-      @transfer="privatePanel('导入 / 导出词表')"
+      @transfer="openTransfer(books.length ? 'export' : 'import')"
     />
     <div class="workspace">
       <p v-if="notice && !panel" class="flash" :class="{ bad }" :role="bad ? 'alert' : 'status'">
@@ -332,7 +351,7 @@ async function handleSearchToggleSimple(entry: Entry) {
         <div class="actions">
           <button class="primary" @click="privatePanel('导入单词')">
             <Icon name="upload" />导入单词</button
-          ><button @click="privatePanel('导入 / 导出词表')">
+          ><button @click="openTransfer('import')">
             <Icon name="transfer" />导入词表文件</button
           ><button @click="privatePanel('新建词表')">新建词表</button>
         </div>
@@ -364,8 +383,9 @@ async function handleSearchToggleSimple(entry: Entry) {
       <TransferPanel
         v-if="panel === '导入 / 导出词表'"
         :books="books"
-        @login="transferLoginExpired"
-        @imported="run(transferImported)"
+        :initial-tab="transferTab"
+        @login="authExpired"
+        @imported="(id) => transferImported(id)"
         @done="(summary, id) => run(() => finishedTransfer(summary, id))"
       />
       <form v-if="['管理词表', '新建词表'].includes(panel)" @submit.prevent="run(saveName)">

@@ -46,12 +46,19 @@ export function defaultDecisions(preview: TransferPreview): Record<number, Trans
   })
   return out
 }
+/**
+ * 按处理方式计算预计因重复被跳过的词数，与服务端实际导入口径一致：
+ * 合并 = 与同名现有词表重复的词 + 文件内重复的词；另存只跳文件内重复的词。
+ */
+export function duplicateForMode(list: TransferListPreview, mode: 'merge' | 'new'): number {
+  return mode === 'merge' ? list.sameNameDuplicate + list.fileDuplicate : list.fileDuplicate
+}
 /** 预计会因重复被跳过的词数：合并时包含与同名现有词表重复的词，另存时只算文件内重复 */
 export function duplicateEstimate(
   list: TransferListPreview,
   decision?: TransferDecision,
 ): number {
-  return (decision?.mode === 'merge' ? list.sameNameDuplicate : 0) + list.fileDuplicate
+  return duplicateForMode(list, decision?.mode === 'merge' ? 'merge' : 'new')
 }
 export function buildTargets(
   preview: TransferPreview,

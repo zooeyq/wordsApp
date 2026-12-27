@@ -91,7 +91,7 @@ class OpenApiExamplesTest {
         var previewDoc = documented(paths, "lists/import/preview", "post", "case1");
         assertEquals(previewDoc.get("totals"), previewActual.get("totals"));
         for (String field : new String[] {"name", "entries", "valid", "failed", "simple", "exists",
-                "existingCount", "sameNameDuplicate", "fileDuplicate", "suggestedNewName"})
+                "existingCount", "sameNameDuplicate", "fileDuplicate", "suggestedNewName", "samples"})
             assertEquals(previewDoc.at("/lists/0/" + field), previewActual.at("/lists/0/" + field), field);
         assertFalse(previewActual.at("/lists/0").has("sameNameListId"));
         assertFalse(previewActual.at("/lists/0").has("listId"));

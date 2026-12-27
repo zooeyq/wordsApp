@@ -2921,7 +2921,7 @@
         ],
         "operationId": "previewImportFile",
         "summary": "预览导入词表文件",
-        "description": "需要登录。请求体就是导出的 .json 文件内容，UTF-8 编码（兼容 UTF-8 BOM），最大 5 MB；仅接受 application/json。只校验并统计，不写入任何数据。\n\n结构性问题（非 JSON、format 或 version 不符、lists 缺失或为空、词表名非法、同名词表、超过 100 个词表、所有条目均无效等）返回 400；单条词条的格式问题（缺少英文、字段类型错误或超长等）不会中断整个文件，计入对应词表的 failed，导入时跳过；合法空词表（entries 为空）允许迁移并在预览显示 0 个单词。\n\nexists 表示当前账号是否已有同名词表（不返回任何内部 ID）；existingCount 为同名现有词表的词条数；sameNameDuplicate 为与同名现有词表重复的词数；fileDuplicate 为文件内重复的词数；suggestedNewName 为建议的另存名称。文本字段缺失按空串归一化，source 缺失默认为「文件导入」。",
+        "description": "需要登录。请求体就是导出的 .json 文件内容，UTF-8 编码（兼容 UTF-8 BOM），最大 5 MB；仅接受 application/json。只校验并统计，不写入任何数据。\n\n结构性问题（非 JSON、format 或 version 不符、lists 缺失或为空、词表名非法、同名词表、超过 100 个词表、所有条目均无效等）返回 400；单条词条的格式问题（缺少英文、字段类型错误或超长等）不会中断整个文件，计入对应词表的 failed，导入时跳过；合法空词表（entries 为空）允许迁移并在预览显示 0 个单词。\n\nexists 表示当前账号是否已有同名词表（不返回任何内部 ID）；existingCount 为同名现有词表的词条数；sameNameDuplicate 为与同名现有词表重复的词数；fileDuplicate 为文件内重复的词数；重复数量口径：合并时预计跳过 = sameNameDuplicate + fileDuplicate，另存为新词表时 = fileDuplicate，与实际导入结果的 duplicates 一致；suggestedNewName 为建议的另存名称；samples 为前 5 个有效单词及中文释义（不足 5 个时全部返回）。文本字段缺失按空串归一化，source 缺失默认为「文件导入」。",
         "security": [
           {
             "Session": []
@@ -3020,7 +3020,17 @@
                           "existingCount": 2,
                           "sameNameDuplicate": 1,
                           "fileDuplicate": 0,
-                          "suggestedNewName": "阅读第一单元（2）"
+                          "suggestedNewName": "阅读第一单元（2）",
+                          "samples": [
+                            {
+                              "word": "adapt",
+                              "meaning": "v. 适应；改编；调整"
+                            },
+                            {
+                              "word": "harbor",
+                              "meaning": "n. 港口；避风港"
+                            }
+                          ]
                         }
                       ],
                       "totals": {
@@ -3048,7 +3058,13 @@
                           "existingCount": 0,
                           "sameNameDuplicate": 0,
                           "fileDuplicate": 0,
-                          "suggestedNewName": "混合词表"
+                          "suggestedNewName": "混合词表",
+                          "samples": [
+                            {
+                              "word": "valid",
+                              "meaning": ""
+                            }
+                          ]
                         }
                       ],
                       "totals": {
@@ -4152,6 +4168,30 @@
             "type": "string",
             "description": "建议的另存名称，已避开当前账号已有词表名",
             "example": "阅读第一单元（2）"
+          },
+          "samples": {
+            "type": "array",
+            "description": "导入前预览的前 5 个有效单词及中文释义（中文释义可能为空串）；不足 5 个时全部返回",
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "properties": {
+                "word": {
+                  "type": "string",
+                  "description": "英文单词",
+                  "example": "adapt"
+                },
+                "meaning": {
+                  "type": "string",
+                  "description": "中文释义（可能为空串）",
+                  "example": "v. 适应；改编；调整"
+                }
+              },
+              "required": [
+                "word",
+                "meaning"
+              ]
+            }
           }
         },
         "required": [
@@ -4164,7 +4204,8 @@
           "existingCount",
           "sameNameDuplicate",
           "fileDuplicate",
-          "suggestedNewName"
+          "suggestedNewName",
+          "samples"
         ]
       },
       "ImportPreview": {

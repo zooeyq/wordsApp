@@ -14,16 +14,24 @@ import {
   buildTargets,
   defaultDecisions,
   duplicateEstimate,
+  duplicateForMode,
   exportNotice,
   firstTouchedListId,
   sanitizeExportFile,
   summarizeImport,
   type TransferDecision,
 } from './transfer'
-const props = defineProps<{ books: Book[] }>()
-const emit = defineEmits<{ done: [summary: string, listId?: number]; login: []; imported: [] }>()
+const props = defineProps<{ books: Book[]; initialTab?: 'export' | 'import' }>()
+const emit = defineEmits<{
+  done: [summary: string, listId?: number]
+  login: []
+  imported: [listId?: number]
+}>()
 const MAX_FILE = 5 * 1024 * 1024
-const tab = ref<'export' | 'import'>('export')
+// 新账号（还没有词表）默认直接进入导入页；调用方也可指定入口页
+const tab = ref<'export' | 'import'>(
+  props.initialTab ?? (props.books.length ? 'export' : 'import'),
+)
 const selected = ref<number[]>(props.books.map((b) => b.ID))
 const busy = ref(false)
 const progress = ref('')
@@ -174,7 +182,7 @@ async function confirmImport() {
   try {
     result.value = await importNotebookFile(parsedFile.value, targets)
     preview.value = null
-    emit('imported')
+    emit('imported', firstTouchedListId(result.value))
   } catch (e) {
     fail(e)
   } finally {
@@ -287,8 +295,24 @@ function finish() {
               <b>{{ l.name }}</b>
               <span class="count"
                 >{{ l.entries }} 个词<template v-if="l.simple"> · 简单词 {{ l.simple }}</template
-                ><template v-if="l.failed"> · 格式错误 {{ l.failed }} 条将跳过</template></span
+                ><template v-if="l.failed"> · 格式错误 {{ l.failed }} 条将跳过</template
+                ><template v-if="duplicateEstimateFor(l, i)"
+                  > · 预计重复 {{ duplicateEstimateFor(l, i) }} 个</template
+                ></span
               >
+            </div>
+            <div v-if="l.samples?.length" class="transfer-sample-wrap">
+              <span class="transfer-sample-title"
+                >单词预览<template v-if="l.valid > l.samples.length"
+                  >（前 {{ l.samples.length }} 个，共 {{ l.valid }} 个有效单词）</template
+                ><template v-else>（{{ l.samples.length }} 个有效单词）</template></span
+              >
+              <ul class="transfer-samples" aria-label="单词预览">
+                <li v-for="(s, si) in l.samples" :key="'s' + i + '-' + si">
+                  <b>{{ s.word }}</b
+                  ><span>{{ s.meaning || '（暂无释义）' }}</span>
+                </li>
+              </ul>
             </div>
             <div v-if="l.exists" class="transfer-choice">
               <label class="pick transfer-pick"
@@ -300,7 +324,11 @@ function finish() {
                   @change="setMode(i, 'merge')"
                 /><span
                   >合并到同名《{{ l.name }}》<small
-                    >当前词表有 {{ l.existingCount }} 个词，重复 {{ l.sameNameDuplicate }} 个会跳过，已有释义不被覆盖</small
+                    >当前词表有 {{ l.existingCount }} 个词，预计重复
+                    {{ duplicateForMode(l, 'merge') }} 个会跳过<template v-if="l.fileDuplicate"
+                      >（其中与现有词表重复 {{ l.sameNameDuplicate }} 个、文件内重复
+                      {{ l.fileDuplicate }} 个）</template
+                    >，已有释义不被覆盖</small
                   ></span
                 ></label
               >
@@ -311,7 +339,13 @@ function finish() {
                   value="new"
                   :checked="decisions[i]?.mode === 'new'"
                   @change="setMode(i, 'new')"
-                /><span>另存为新词表<small>不修改现有词表</small></span></label
+                /><span
+                  >另存为新词表<small
+                    >不修改现有词表<template v-if="l.fileDuplicate"
+                      >，文件内重复 {{ l.fileDuplicate }} 个会跳过</template
+                    ></small
+                  ></span
+                ></label
               >
               <label v-if="decisions[i]?.mode === 'new'"
                 >新词表名称<input
@@ -325,6 +359,9 @@ function finish() {
               >
                 文件内重复 {{ duplicateEstimateFor(l, i) }} 个词会跳过。</template
               >
+            </p>
+            <p v-if="l.entries && !l.valid" class="inline-note">
+              这个词表的 {{ l.entries }} 条词条格式均无效，导入时会全部跳过。
             </p>
             <p v-if="l.entries === 0" class="inline-note">这个词表没有单词，导入后会创建一个空词表。</p>
           </div>

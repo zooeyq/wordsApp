@@ -28,6 +28,8 @@ class ListTransferService {
     static final int MAX_TOTAL_ENTRIES = 20000;
     static final int MAX_EXPORT_IDS = 100;
     static final int MAX_FILE_BYTES = 5 * 1024 * 1024;
+    /** 导入预览中每个词表展示的有效单词数量上限 */
+    static final int PREVIEW_SAMPLES = 5;
     private static final int MAX_WORD = 120, MAX_IPA = 2000, MAX_MEANING = 50000, MAX_EXCHANGE = 2000,
             MAX_SOURCE = 200, MAX_NAME = 100;
 
@@ -132,11 +134,18 @@ class ListTransferService {
         int totalSimple = 0;
         for (NormalizedList list : file.lists()) {
             Set<String> fileWords = new LinkedHashSet<>();
+            List<Map<String, Object>> samples = new ArrayList<>();
             int simple = 0;
             for (NormalizedEntry e : list.entries()) {
                 fileWords.add(e.word());
                 if (e.simple())
                     simple++;
+                if (samples.size() < PREVIEW_SAMPLES) {
+                    Map<String, Object> sample = new LinkedHashMap<>();
+                    sample.put("word", e.word());
+                    sample.put("meaning", e.meaning());
+                    samples.add(sample);
+                }
             }
             int fileDuplicate = list.entries().size() - fileWords.size();
             List<Long> sameIds = db.queryForList("select id from lists where uid=? and name=?", Long.class,
@@ -167,6 +176,8 @@ class ListTransferService {
             view.put("sameNameDuplicate", sameDuplicate);
             view.put("fileDuplicate", fileDuplicate);
             view.put("suggestedNewName", suggested);
+            // 导入前展示前 5 个有效单词及中文释义（不足 5 个则全部返回）
+            view.put("samples", samples);
             listViews.add(view);
             totalSimple += simple;
         }

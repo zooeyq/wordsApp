@@ -504,6 +504,85 @@ class ListTransferTest {
     }
 
     @Test
+    void previewShowsFirstFiveValidSamplesAndDuplicateEstimatesMatchImport() throws Exception {
+        MockHttpSession a = login(email("samples"));
+        // 前 5 个有效单词及释义；无效条目不进入预览；不足 5 个全部展示
+        ObjectNode longFile = mapper.createObjectNode();
+        longFile.put("format", "wordsapp-notebook");
+        longFile.put("version", 1);
+        ArrayNode lists = longFile.putArray("lists");
+        ObjectNode longList = lists.addObject();
+        longList.put("name", "长词表");
+        ArrayNode longEntries = longList.putArray("entries");
+        longEntries.addObject().put("word", ""); // 无效，不计入
+        for (int i = 1; i <= 7; i++) {
+            ObjectNode e = entryNode("word" + i);
+            e.put("meaning", "释义" + i);
+            longEntries.add(e);
+            if (i == 2)
+                longEntries.addObject().put("word", 123); // 无效，不计入
+        }
+        ObjectNode shortList = lists.addObject();
+        shortList.put("name", "短词表");
+        ArrayNode shortEntries = shortList.putArray("entries");
+        for (int i = 1; i <= 2; i++) {
+            ObjectNode e = entryNode("small" + i);
+            e.put("meaning", "小释义" + i);
+            shortEntries.add(e);
+        }
+        JsonNode pv = json(mvc.perform(post("/api/lists/import/preview").session(a)
+                .contentType(MediaType.APPLICATION_JSON).content(longFile.toString()))
+                .andExpect(status().isOk()).andReturn());
+        assertEquals(7, pv.at("/lists/0/valid").asInt());
+        assertEquals(2, pv.at("/lists/0/failed").asInt());
+        assertEquals(5, pv.at("/lists/0/samples").size());
+        for (int i = 0; i < 5; i++) {
+            assertEquals("word" + (i + 1), pv.at("/lists/0/samples/" + i + "/word").asText());
+            assertEquals("释义" + (i + 1), pv.at("/lists/0/samples/" + i + "/meaning").asText());
+        }
+        assertEquals(2, pv.at("/lists/1/samples").size());
+        assertEquals("small2", pv.at("/lists/1/samples/1/word").asText());
+        assertEquals("小释义2", pv.at("/lists/1/samples/1/meaning").asText());
+
+        // 预览重复数与实际导出一致：合并 = sameNameDuplicate + fileDuplicate，另存 = fileDuplicate
+        long existing = createList(a, "重复表",
+                List.<Object[]>of(new Object[] {"alpha", "", "A", "手动录入", ""},
+                        new Object[] {"beta", "", "B", "手动录入", ""}));
+        ObjectNode dupFile = fileWithList("重复表", entryNode("alpha"), entryNode("alpha"),
+                entryNode("beta"), entryNode("gamma"), entryNode("gamma"));
+        JsonNode dupPv = json(mvc.perform(post("/api/lists/import/preview").session(a)
+                .contentType(MediaType.APPLICATION_JSON).content(dupFile.toString()))
+                .andExpect(status().isOk()).andReturn());
+        int sameNameDuplicate = dupPv.at("/lists/0/sameNameDuplicate").asInt();
+        int fileDuplicate = dupPv.at("/lists/0/fileDuplicate").asInt();
+        assertEquals(2, sameNameDuplicate);
+        assertEquals(2, fileDuplicate);
+        assertEquals(5, dupPv.at("/lists/0/samples").size());
+        assertTrue(dupPv.at("/lists/0/exists").asBoolean());
+
+        // 合并：existing 已有 alpha/beta，新增 gamma；重复 alpha、alpha、beta、gamma 共 4 个
+        ObjectNode mergeReq = mapper.createObjectNode();
+        mergeReq.set("file", dupFile);
+        mergeReq.putArray("targets").addObject().put("index", 0).put("mode", "merge");
+        JsonNode merged = json(mvc.perform(post("/api/lists/import").session(a)
+                .contentType(MediaType.APPLICATION_JSON).content(mergeReq.toString()))
+                .andExpect(status().isOk()).andReturn());
+        assertEquals(existing, merged.at("/lists/0/listId").asLong());
+        assertEquals(1, merged.at("/lists/0/added").asInt());
+        assertEquals(sameNameDuplicate + fileDuplicate, merged.at("/lists/0/duplicates").asInt());
+
+        // 另存：新建词表，文件内重复 2 个跳过
+        ObjectNode saveAsReq = mapper.createObjectNode();
+        saveAsReq.set("file", dupFile);
+        saveAsReq.putArray("targets").addObject().put("index", 0).put("mode", "new").put("name", "重复表副本");
+        JsonNode saved = json(mvc.perform(post("/api/lists/import").session(a)
+                .contentType(MediaType.APPLICATION_JSON).content(saveAsReq.toString()))
+                .andExpect(status().isOk()).andReturn());
+        assertEquals(3, saved.at("/lists/0/added").asInt());
+        assertEquals(fileDuplicate, saved.at("/lists/0/duplicates").asInt());
+    }
+
+    @Test
     void limitsAndBodySizeAreEnforced() throws Exception {
         MockHttpSession a = login(email("limits"));
         // 超过 100 个词表
