@@ -46,6 +46,75 @@ export interface Search {
   shown: number
   items: Entry[]
 }
+/** 导出的单词本文件（v1）：只包含词表名和词条学习内容，不含账号身份或内部 ID */
+export interface TransferListPreview {
+  name: string
+  entries: number
+  valid: number
+  failed: number
+  simple: number
+  exists: boolean
+  existingCount: number
+  sameNameDuplicate: number
+  fileDuplicate: number
+  suggestedNewName: string
+}
+export interface TransferPreview {
+  format: string
+  version: number
+  lists: TransferListPreview[]
+  totals: { lists: number; entries: number; valid: number; failed: number; simple: number }
+}
+export interface TransferTarget {
+  index: number
+  mode: 'merge' | 'new'
+  name?: string
+}
+export interface TransferListResult {
+  name: string
+  action: 'created' | 'merged' | 'skipped'
+  listId: number | null
+  added: number
+  duplicates: number
+  failed: number
+  simple: number
+}
+export interface TransferResult {
+  lists: TransferListResult[]
+  totals: { lists: number; added: number; duplicates: number; failed: number }
+}
+/** 下载导出文件；失败时尽量解析后端的中文 message */
+export async function saveExport(ids?: number[]): Promise<string> {
+  const query = ids && ids.length ? '?ids=' + ids.map((id) => encodeURIComponent(String(id))).join(',') : ''
+  const response = await fetch('/api/lists/export' + query, { credentials: 'same-origin' })
+  if (!response.ok) {
+    const text = await response.text()
+    let message = '导出失败（' + response.status + '）'
+    try {
+      message = JSON.parse(text).message || message
+    } catch {}
+    throw Object.assign(new Error(message), { status: response.status })
+  }
+  const blob = await response.blob()
+  const disposition = response.headers.get('Content-Disposition') || ''
+  const match = /filename="?([^";]+)"?/i.exec(disposition)
+  const filename = match ? match[1] : 'wordsapp-notebooks.json'
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  return filename
+}
+export function previewNotebookFile(file: unknown) {
+  return api<TransferPreview>('lists/import/preview', file, 'POST')
+}
+export function importNotebookFile(file: unknown, targets: TransferTarget[]) {
+  return api<TransferResult>('lists/import', { file, targets }, 'POST')
+}
 export async function api<T = void>(
   path: string,
   data?: unknown,

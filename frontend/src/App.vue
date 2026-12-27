@@ -3,7 +3,8 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import Icon from './Icon.vue'
 import AccountPanel from './AccountPanel.vue'
 import ImportPanel from './ImportPanel.vue'
-import { api, entrySimpleKey, setEntrySimple, type Book, type Entry, type User } from './api'
+import TransferPanel from './TransferPanel.vue'
+import { api, entrySimpleKey, saveExport, setEntrySimple, type Book, type Entry, type User } from './api'
 import CollectionView from './CollectionView.vue'
 import ListView from './ListView.vue'
 import SearchView from './SearchView.vue'
@@ -121,7 +122,7 @@ function show(which: string) {
   notice.value = ''
   bad.value = false
   panel.value = which
-  dialog.value?.showModal()
+  if (!dialog.value?.open) dialog.value?.showModal()
   dialog.value?.focus()
 }
 function close() {
@@ -163,6 +164,44 @@ async function saveName() {
   const id = active.value.ID
   await api('lists/' + id + '/rename', { name: name.value })
   await saved(id, '词表已重命名')
+}
+async function exportCurrent() {
+  if (!active.value) return
+  const book = active.value
+  const filename = await saveExport([book.ID])
+  bad.value = false
+  notice.value = `已导出词表「${book.NAME}」：${filename}`
+}
+function transferLoginExpired() {
+  user.value = null
+  books.value = []
+  home()
+  invalidatePrintCache(printCache)
+  show('账号')
+  bad.value = true
+  notice.value = '登录已失效，请重新登录'
+}
+async function transferImported() {
+  invalidatePrintCache(printCache)
+  await refresh()
+  if (active.value) {
+    const current = books.value.find((b) => b.ID === active.value!.ID)
+    if (current) await open(current, pageNo.value)
+  }
+}
+async function finishedTransfer(summary: string, listId?: number) {
+  invalidatePrintCache(printCache)
+  close()
+  await refresh()
+  const target = listId != null ? books.value.find((b) => b.ID === listId) : undefined
+  if (target) await open(target)
+  else if (active.value) {
+    const current = books.value.find((b) => b.ID === active.value!.ID)
+    if (current) await open(current)
+    else await firstBook()
+  } else await firstBook()
+  bad.value = false
+  notice.value = summary
 }
 async function removeBook() {
   if (!active.value || !confirm('删除整张词表及其中的单词？')) return
@@ -249,9 +288,11 @@ async function handleSearchToggleSimple(entry: Entry) {
       :collection="collection"
       :active-id="active?.ID"
       :busy="busy"
+      :logged-in="!!user"
       @open="(book) => run(() => selectBook(book))"
       @create="privatePanel('新建词表')"
       @print="openPrint()"
+      @transfer="privatePanel('导入 / 导出词表')"
     />
     <div class="workspace">
       <p v-if="notice && !panel" class="flash" :class="{ bad }" :role="bad ? 'alert' : 'status'">
@@ -291,6 +332,8 @@ async function handleSearchToggleSimple(entry: Entry) {
         <div class="actions">
           <button class="primary" @click="privatePanel('导入单词')">
             <Icon name="upload" />导入单词</button
+          ><button @click="privatePanel('导入 / 导出词表')">
+            <Icon name="transfer" />导入词表文件</button
           ><button @click="privatePanel('新建词表')">新建词表</button>
         </div>
       </section>
@@ -318,10 +361,19 @@ async function handleSearchToggleSimple(entry: Entry) {
         :selected="active?.ID || null"
         @saved="(id, msg, last) => run(() => saved(id, msg, last))"
       />
+      <TransferPanel
+        v-if="panel === '导入 / 导出词表'"
+        :books="books"
+        @login="transferLoginExpired"
+        @imported="run(transferImported)"
+        @done="(summary, id) => run(() => finishedTransfer(summary, id))"
+      />
       <form v-if="['管理词表', '新建词表'].includes(panel)" @submit.prevent="run(saveName)">
         <label>词表名称<input required maxlength="100" v-model="name" /></label>
         <div class="saved-actions">
           <button class="primary">保存</button
+          ><button type="button" v-if="panel === '管理词表'" @click="run(exportCurrent)">
+            导出此词表</button
           ><button type="button" class="danger" v-if="panel === '管理词表'" @click="run(removeBook)">
             删除词表
           </button>

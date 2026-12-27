@@ -11,6 +11,7 @@ const paths = {
   user: 'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21q0-6 8-6t8 6',
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
   close: 'M5 5l14 14M5 19 19 5',
+  transfer: 'M4 8h15m-4-4 4 4-4 4M20 16H5m4 4-4-4 4-4',
 }
 defineProps<{ name: keyof typeof paths }>()
 </script>

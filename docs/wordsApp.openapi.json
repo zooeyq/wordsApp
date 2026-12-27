@@ -2726,6 +2726,811 @@
           }
         }
       }
+    },
+    "/api/lists/export": {
+      "get": {
+        "tags": [
+          "词表管理"
+        ],
+        "operationId": "exportBooks",
+        "summary": "导出词表文件",
+        "description": "需要登录。\n\n不传 ids 时导出当前账号全部词表；ids 为逗号分隔的词表 ID，传参但不能为空，含非正整数或去重后超过 100 个返回 400。导出与导入的词表数量上限统一为 100 个：当前账号词表超过 100 个时全量导出返回 400，需勾选后分批导出。任一 id 不存在或不属于当前账号统一返回 404，不泄露他人词表是否存在；当前账号没有任何词表且导出全部时返回 400。\n\n响应为可下载的 JSON 文件（wordsapp-notebook 格式，版本 1），只包含词表名称和词条学习内容（word、ipa、meaning、exchange、source、simple），不包含账号 ID、邮箱、密码、会话、token 或词表/词条内部 ID。所有词条（含已标记简单词）都会导出。",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": false,
+            "description": "逗号分隔的词表 ID；不传表示导出全部，传空值或非法值返回 400",
+            "schema": {
+              "type": "string",
+              "description": "逗号分隔的正整数词表 ID，去重后最多 100 个",
+              "example": "1,2"
+            },
+            "example": "1,2"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "导出文件（附件下载）",
+            "headers": {
+              "Content-Disposition": {
+                "description": "附件文件名，形如 wordsapp-notebooks-20261227-133000.json",
+                "schema": {
+                  "type": "string",
+                  "example": "attachment; filename=\"wordsapp-notebooks-20261227-133000.json\""
+                }
+              },
+              "Cache-Control": {
+                "description": "不缓存导出内容",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              },
+              "X-Content-Type-Options": {
+                "description": "禁止浏览器猜测内容类型",
+                "schema": {
+                  "type": "string",
+                  "example": "nosniff"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportFile"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "导出单个词表",
+                    "value": {
+                      "format": "wordsapp-notebook",
+                      "version": 1,
+                      "lists": [
+                        {
+                          "name": "阅读第一单元",
+                          "entries": [
+                            {
+                              "word": "adapt",
+                              "ipa": "/əˈdæpt/",
+                              "meaning": "v. 适应；改编；调整",
+                              "exchange": "d:adapted/i:adapting/p:adapted/3:adapts",
+                              "source": "ECDICT",
+                              "simple": false
+                            },
+                            {
+                              "word": "harbor",
+                              "ipa": "/ˈhɑːrbər/",
+                              "meaning": "n. 港口；避风港",
+                              "exchange": "s:harbors",
+                              "source": "手动录入",
+                              "simple": true
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "case2": {
+                    "summary": "空词表也能导出",
+                    "value": {
+                      "format": "wordsapp-notebook",
+                      "version": 1,
+                      "lists": [
+                        {
+                          "name": "空词表",
+                          "entries": []
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数无效或没有可导出的词表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "还没有可导出的词表",
+                    "value": {
+                      "message": "还没有可导出的词表"
+                    }
+                  },
+                  "case2": {
+                    "summary": "词表 ID 不能为空",
+                    "value": {
+                      "message": "词表 ID 不能为空"
+                    }
+                  },
+                  "case3": {
+                    "summary": "词表 ID 无效",
+                    "value": {
+                      "message": "词表 ID 无效"
+                    }
+                  },
+                  "case4": {
+                    "summary": "一次最多导出 100 个词表",
+                    "value": {
+                      "message": "一次最多导出 100 个词表"
+                    }
+                  },
+                  "case5": {
+                    "summary": "词表超过 100 个，请分批勾选导出",
+                    "value": {
+                      "message": "词表超过 100 个，请分批勾选导出"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请先登录",
+                    "value": {
+                      "message": "请先登录"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "词表不存在或不属于当前账号",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "词表不存在",
+                    "value": {
+                      "message": "词表不存在"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lists/import/preview": {
+      "post": {
+        "tags": [
+          "词表管理"
+        ],
+        "operationId": "previewImportFile",
+        "summary": "预览导入词表文件",
+        "description": "需要登录。请求体就是导出的 .json 文件内容，UTF-8 编码（兼容 UTF-8 BOM），最大 5 MB；仅接受 application/json。只校验并统计，不写入任何数据。\n\n结构性问题（非 JSON、format 或 version 不符、lists 缺失或为空、词表名非法、同名词表、超过 100 个词表、所有条目均无效等）返回 400；单条词条的格式问题（缺少英文、字段类型错误或超长等）不会中断整个文件，计入对应词表的 failed，导入时跳过；合法空词表（entries 为空）允许迁移并在预览显示 0 个单词。\n\nexists 表示当前账号是否已有同名词表（不返回任何内部 ID）；existingCount 为同名现有词表的词条数；sameNameDuplicate 为与同名现有词表重复的词数；fileDuplicate 为文件内重复的词数；suggestedNewName 为建议的另存名称。文本字段缺失按空串归一化，source 缺失默认为「文件导入」。",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportFile"
+              },
+              "examples": {
+                "case1": {
+                  "summary": "校验导出的词表文件",
+                  "value": {
+                    "format": "wordsapp-notebook",
+                    "version": 1,
+                    "lists": [
+                      {
+                        "name": "阅读第一单元",
+                        "entries": [
+                          {
+                            "word": "adapt",
+                            "ipa": "/əˈdæpt/",
+                            "meaning": "v. 适应；改编；调整",
+                            "exchange": "d:adapted/i:adapting/p:adapted/3:adapts",
+                            "source": "ECDICT",
+                            "simple": false
+                          },
+                          {
+                            "word": "harbor",
+                            "ipa": "/ˈhɑːrbər/",
+                            "meaning": "n. 港口；避风港",
+                            "exchange": "s:harbors",
+                            "source": "手动录入",
+                            "simple": true
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "case2": {
+                  "summary": "含无效词条的文件",
+                  "value": {
+                    "format": "wordsapp-notebook",
+                    "version": 1,
+                    "lists": [
+                      {
+                        "name": "混合词表",
+                        "entries": [
+                          {
+                            "word": "valid",
+                            "ipa": "",
+                            "meaning": "",
+                            "exchange": "",
+                            "source": "",
+                            "simple": false
+                          },
+                          {
+                            "word": ""
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "校验与预览结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportPreview"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "同名词表预览",
+                    "value": {
+                      "format": "wordsapp-notebook",
+                      "version": 1,
+                      "lists": [
+                        {
+                          "name": "阅读第一单元",
+                          "entries": 2,
+                          "valid": 2,
+                          "failed": 0,
+                          "simple": 1,
+                          "exists": true,
+                          "existingCount": 2,
+                          "sameNameDuplicate": 1,
+                          "fileDuplicate": 0,
+                          "suggestedNewName": "阅读第一单元（2）"
+                        }
+                      ],
+                      "totals": {
+                        "lists": 1,
+                        "entries": 2,
+                        "valid": 2,
+                        "failed": 0,
+                        "simple": 1
+                      }
+                    }
+                  },
+                  "case2": {
+                    "summary": "含无效词条",
+                    "value": {
+                      "format": "wordsapp-notebook",
+                      "version": 1,
+                      "lists": [
+                        {
+                          "name": "混合词表",
+                          "entries": 2,
+                          "valid": 1,
+                          "failed": 1,
+                          "simple": 0,
+                          "exists": false,
+                          "existingCount": 0,
+                          "sameNameDuplicate": 0,
+                          "fileDuplicate": 0,
+                          "suggestedNewName": "混合词表"
+                        }
+                      ],
+                      "totals": {
+                        "lists": 1,
+                        "entries": 2,
+                        "valid": 1,
+                        "failed": 1,
+                        "simple": 0
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "文件校验失败，不写入任何数据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "文件内容为空",
+                    "value": {
+                      "message": "文件内容为空"
+                    }
+                  },
+                  "case2": {
+                    "summary": "文件不是有效的 JSON",
+                    "value": {
+                      "message": "文件不是有效的 JSON"
+                    }
+                  },
+                  "case3": {
+                    "summary": "文件格式错误：不是词笺导出的词表文件",
+                    "value": {
+                      "message": "文件格式错误：不是词笺导出的词表文件"
+                    }
+                  },
+                  "case4": {
+                    "summary": "文件版本不支持，仅支持版本 1",
+                    "value": {
+                      "message": "文件版本不支持，仅支持版本 1"
+                    }
+                  },
+                  "case5": {
+                    "summary": "文件里没有可导入的词表",
+                    "value": {
+                      "message": "文件里没有可导入的词表"
+                    }
+                  },
+                  "case6": {
+                    "summary": "文件最多包含 100 个词表",
+                    "value": {
+                      "message": "文件最多包含 100 个词表"
+                    }
+                  },
+                  "case7": {
+                    "summary": "文件里有同名词表：核心词",
+                    "value": {
+                      "message": "文件里有同名词表：核心词"
+                    }
+                  },
+                  "case8": {
+                    "summary": "文件里没有可导入的有效单词",
+                    "value": {
+                      "message": "文件里没有可导入的有效单词"
+                    }
+                  },
+                  "case9": {
+                    "summary": "文件编码必须为 UTF-8",
+                    "value": {
+                      "message": "文件编码必须为 UTF-8"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请先登录",
+                    "value": {
+                      "message": "请先登录"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "导入文件超过 5 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "文件过大",
+                    "value": {
+                      "message": "导入文件不能超过 5 MB"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "请求内容类型不是 application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "内容类型不支持",
+                    "value": {
+                      "message": "请求内容类型不支持，请使用 application/json"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lists/import": {
+      "post": {
+        "tags": [
+          "词表管理"
+        ],
+        "operationId": "importNotebookFile",
+        "summary": "导入单词本文件（跨账号迁移）",
+        "description": "需要登录。请求体包含 file（导出的 .json 文件内容）与 targets（每个词表的处理决策），仅接受 application/json；包装体最大 6 MB，内嵌的 file 本身不超过 5 MB。不接收任何 listId：合并目标由服务端按「当前账号 + 文件里的词表名」解析，另存总是在当前账号下新建词表，防止越权写入他人数据。多余字段（如 uid、listId、id、email 等）一律忽略。\n\n忽略 targets 时：同名词表默认合并，不同名默认新建。mode=merge 时合并到当前账号的同名词表（不存在则新建）；mode=new 时另存为新词表，name 可选（1 到 100 字，与已有词表重名会返回 400），不传则按 100 字上限截断基名后自动生成唯一名称（如「核心词（2）」）。\n\n整个请求在同一个数据库事务内先校验后写入，任何错误全部回滚，不破坏已有词表或词条；重复单词默认跳过且不覆盖已有释义或 simple 标记；保留 simple 标记；字段类型严格校验（不接受隐式类型转换），缺失文本字段归一化为空串，source 缺失默认为「文件导入」。",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportFileRequest"
+              },
+              "examples": {
+                "case1": {
+                  "summary": "同名词表合并",
+                  "value": {
+                    "file": {
+                      "format": "wordsapp-notebook",
+                      "version": 1,
+                      "lists": [
+                        {
+                          "name": "阅读第一单元",
+                          "entries": [
+                            {
+                              "word": "adapt",
+                              "ipa": "/əˈdæpt/",
+                              "meaning": "v. 适应；改编；调整",
+                              "exchange": "d:adapted/i:adapting/p:adapted/3:adapts",
+                              "source": "ECDICT",
+                              "simple": false
+                            },
+                            {
+                              "word": "harbor",
+                              "ipa": "/ˈhɑːrbər/",
+                              "meaning": "n. 港口；避风港",
+                              "exchange": "s:harbors",
+                              "source": "手动录入",
+                              "simple": true
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    "targets": [
+                      {
+                        "index": 0,
+                        "mode": "merge"
+                      }
+                    ]
+                  }
+                },
+                "case2": {
+                  "summary": "另存为新词表",
+                  "value": {
+                    "file": {
+                      "format": "wordsapp-notebook",
+                      "version": 1,
+                      "lists": [
+                        {
+                          "name": "阅读第一单元",
+                          "entries": [
+                            {
+                              "word": "adapt",
+                              "ipa": "/əˈdæpt/",
+                              "meaning": "v. 适应；改编；调整",
+                              "exchange": "d:adapted/i:adapting/p:adapted/3:adapts",
+                              "source": "ECDICT",
+                              "simple": false
+                            },
+                            {
+                              "word": "harbor",
+                              "ipa": "/ˈhɑːrbər/",
+                              "meaning": "n. 港口；避风港",
+                              "exchange": "s:harbors",
+                              "source": "手动录入",
+                              "simple": true
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    "targets": [
+                      {
+                        "index": 0,
+                        "mode": "new",
+                        "name": "阅读第一单元（副本）"
+                      }
+                    ]
+                  }
+                },
+                "case3": {
+                  "summary": "不传 targets 使用默认决策",
+                  "value": {
+                    "file": {
+                      "format": "wordsapp-notebook",
+                      "version": 1,
+                      "lists": [
+                        {
+                          "name": "阅读第一单元",
+                          "entries": [
+                            {
+                              "word": "adapt",
+                              "ipa": "/əˈdæpt/",
+                              "meaning": "v. 适应；改编；调整",
+                              "exchange": "d:adapted/i:adapting/p:adapted/3:adapts",
+                              "source": "ECDICT",
+                              "simple": false
+                            },
+                            {
+                              "word": "harbor",
+                              "ipa": "/ˈhɑːrbər/",
+                              "meaning": "n. 港口；避风港",
+                              "exchange": "s:harbors",
+                              "source": "手动录入",
+                              "simple": true
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "导入结果统计",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportTransferResult"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "合并入已有词表",
+                    "value": {
+                      "lists": [
+                        {
+                          "name": "阅读第一单元",
+                          "action": "merged",
+                          "listId": 1,
+                          "added": 1,
+                          "duplicates": 1,
+                          "failed": 0,
+                          "simple": 1
+                        }
+                      ],
+                      "totals": {
+                        "lists": 1,
+                        "added": 1,
+                        "duplicates": 1,
+                        "failed": 0
+                      }
+                    }
+                  },
+                  "case2": {
+                    "summary": "另存为新词表",
+                    "value": {
+                      "lists": [
+                        {
+                          "name": "阅读第一单元（副本）",
+                          "action": "created",
+                          "listId": 2,
+                          "added": 2,
+                          "duplicates": 0,
+                          "failed": 0,
+                          "simple": 1
+                        }
+                      ],
+                      "totals": {
+                        "lists": 1,
+                        "added": 2,
+                        "duplicates": 0,
+                        "failed": 0
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "文件或决策校验失败，整单回滚不写入",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "文件内容为空",
+                    "value": {
+                      "message": "文件内容为空"
+                    }
+                  },
+                  "case2": {
+                    "summary": "文件不是有效的 JSON",
+                    "value": {
+                      "message": "文件不是有效的 JSON"
+                    }
+                  },
+                  "case3": {
+                    "summary": "文件格式错误：不是词笺导出的词表文件",
+                    "value": {
+                      "message": "文件格式错误：不是词笺导出的词表文件"
+                    }
+                  },
+                  "case4": {
+                    "summary": "文件版本不支持，仅支持版本 1",
+                    "value": {
+                      "message": "文件版本不支持，仅支持版本 1"
+                    }
+                  },
+                  "case5": {
+                    "summary": "文件最多包含 100 个词表",
+                    "value": {
+                      "message": "文件最多包含 100 个词表"
+                    }
+                  },
+                  "case6": {
+                    "summary": "单个词表最多导入 5000 条",
+                    "value": {
+                      "message": "单个词表最多导入 5000 条"
+                    }
+                  },
+                  "case7": {
+                    "summary": "文件最多导入 20000 条词条",
+                    "value": {
+                      "message": "文件最多导入 20000 条词条"
+                    }
+                  },
+                  "case8": {
+                    "summary": "文件里有同名词表：核心词",
+                    "value": {
+                      "message": "文件里有同名词表：核心词"
+                    }
+                  },
+                  "case9": {
+                    "summary": "文件里没有可导入的有效单词",
+                    "value": {
+                      "message": "文件里没有可导入的有效单词"
+                    }
+                  },
+                  "case10": {
+                    "summary": "请求缺少导入文件",
+                    "value": {
+                      "message": "请求缺少导入文件"
+                    }
+                  },
+                  "case11": {
+                    "summary": "请求格式错误：targets.index 超出范围",
+                    "value": {
+                      "message": "请求格式错误：targets.index 超出范围"
+                    }
+                  },
+                  "case12": {
+                    "summary": "请求格式错误：targets.mode 仅支持 merge 或 new",
+                    "value": {
+                      "message": "请求格式错误：targets.mode 仅支持 merge 或 new"
+                    }
+                  },
+                  "case13": {
+                    "summary": "你已经有一个同名的词表了：核心词",
+                    "value": {
+                      "message": "你已经有一个同名的词表了：核心词"
+                    }
+                  },
+                  "case14": {
+                    "summary": "文件编码必须为 UTF-8",
+                    "value": {
+                      "message": "文件编码必须为 UTF-8"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "请先登录",
+                    "value": {
+                      "message": "请先登录"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "导入文件超过 5 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "文件过大",
+                    "value": {
+                      "message": "导入文件不能超过 5 MB"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "请求内容类型不是 application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "case1": {
+                    "summary": "内容类型不支持",
+                    "value": {
+                      "message": "请求内容类型不支持，请使用 application/json"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3138,6 +3943,393 @@
             "type": "string"
           }
         }
+      },
+      "ExportEntry": {
+        "type": "object",
+        "properties": {
+          "word": {
+            "type": "string",
+            "description": "英文单词或短语，去除首尾空格后 1 到 120 字",
+            "example": "adapt",
+            "maxLength": 120,
+            "minLength": 1
+          },
+          "ipa": {
+            "type": "string",
+            "description": "国际音标，可留空；缺失按空串归一化",
+            "example": "/əˈdæpt/",
+            "maxLength": 2000
+          },
+          "meaning": {
+            "type": "string",
+            "description": "中文释义，可留空；缺失按空串归一化",
+            "example": "v. 适应；改编；调整",
+            "maxLength": 50000
+          },
+          "exchange": {
+            "type": "string",
+            "description": "ECDICT 词形变化串，可留空；缺失按空串归一化",
+            "example": "d:adapted/i:adapting/p:adapted/3:adapts",
+            "maxLength": 2000
+          },
+          "source": {
+            "type": "string",
+            "description": "释义来源，如 ECDICT、手动录入、校订；缺失时导入默认为「文件导入」",
+            "example": "ECDICT",
+            "maxLength": 200
+          },
+          "simple": {
+            "type": "boolean",
+            "description": "是否已标记为简单词（打印时排除）",
+            "example": false,
+            "default": false
+          }
+        },
+        "required": [
+          "word"
+        ]
+      },
+      "ExportList": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "词表名称，去除首尾空格后 1 到 100 字",
+            "example": "阅读第一单元",
+            "maxLength": 100,
+            "minLength": 1
+          },
+          "entries": {
+            "type": "array",
+            "description": "词条列表，最多 5000 条",
+            "maxItems": 5000,
+            "items": {
+              "$ref": "#/components/schemas/ExportEntry"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "entries"
+        ]
+      },
+      "ExportFile": {
+        "type": "object",
+        "description": "wordsapp-notebook 导出文件（版本 1），不含账号身份或内部 ID",
+        "properties": {
+          "format": {
+            "type": "string",
+            "description": "固定为 wordsapp-notebook",
+            "enum": [
+              "wordsapp-notebook"
+            ],
+            "example": "wordsapp-notebook"
+          },
+          "version": {
+            "type": "integer",
+            "description": "文件格式版本，当前仅支持 1",
+            "enum": [
+              1
+            ],
+            "example": 1,
+            "default": 1
+          },
+          "lists": {
+            "type": "array",
+            "description": "词表列表，1 到 100 个；文件里不能有同名词表",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/ExportList"
+            }
+          }
+        },
+        "required": [
+          "format",
+          "version",
+          "lists"
+        ]
+      },
+      "ImportTarget": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "description": "对应文件 lists 数组的下标，从 0 开始",
+            "example": 0,
+            "minimum": 0
+          },
+          "mode": {
+            "type": "string",
+            "description": "merge 合并到当前账号同名词表；new 另存为新词表",
+            "enum": [
+              "merge",
+              "new"
+            ],
+            "example": "merge",
+            "default": "merge"
+          },
+          "name": {
+            "type": "string",
+            "description": "仅在 mode=new 时生效；不传则自动生成唯一名称",
+            "example": "阅读第一单元（副本）",
+            "maxLength": 100,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "index"
+        ]
+      },
+      "ImportFileRequest": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "$ref": "#/components/schemas/ExportFile"
+          },
+          "targets": {
+            "type": "array",
+            "description": "每个词表一份处理决策；省略时同名默认合并、不同名默认新建",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/ImportTarget"
+            }
+          }
+        },
+        "required": [
+          "file"
+        ]
+      },
+      "ImportPreviewList": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "文件中的词表名称",
+            "example": "阅读第一单元"
+          },
+          "entries": {
+            "type": "integer",
+            "description": "文件中的词条总数",
+            "example": 2
+          },
+          "valid": {
+            "type": "integer",
+            "description": "格式有效、可导入的词条数",
+            "example": 2
+          },
+          "failed": {
+            "type": "integer",
+            "description": "格式无效、导入时会跳过的词条数",
+            "example": 0
+          },
+          "simple": {
+            "type": "integer",
+            "description": "有效词条中标记为简单的数量",
+            "example": 1
+          },
+          "exists": {
+            "type": "boolean",
+            "description": "当前账号是否已有同名词表（不返回内部 ID）",
+            "example": true
+          },
+          "existingCount": {
+            "type": "integer",
+            "description": "同名现有词表的词条数；不存在时为 0",
+            "example": 2
+          },
+          "sameNameDuplicate": {
+            "type": "integer",
+            "description": "与同名现有词表重复的词数（合并时会跳过）",
+            "example": 1
+          },
+          "fileDuplicate": {
+            "type": "integer",
+            "description": "文件内重复的词数",
+            "example": 0
+          },
+          "suggestedNewName": {
+            "type": "string",
+            "description": "建议的另存名称，已避开当前账号已有词表名",
+            "example": "阅读第一单元（2）"
+          }
+        },
+        "required": [
+          "name",
+          "entries",
+          "valid",
+          "failed",
+          "simple",
+          "exists",
+          "existingCount",
+          "sameNameDuplicate",
+          "fileDuplicate",
+          "suggestedNewName"
+        ]
+      },
+      "ImportPreview": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "example": "wordsapp-notebook"
+          },
+          "version": {
+            "type": "integer",
+            "example": 1
+          },
+          "lists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportPreviewList"
+            }
+          },
+          "totals": {
+            "type": "object",
+            "properties": {
+              "lists": {
+                "type": "integer",
+                "description": "词表总数",
+                "example": 1
+              },
+              "entries": {
+                "type": "integer",
+                "description": "词条总数",
+                "example": 2
+              },
+              "valid": {
+                "type": "integer",
+                "description": "有效词条总数",
+                "example": 2
+              },
+              "failed": {
+                "type": "integer",
+                "description": "无效词条总数",
+                "example": 0
+              },
+              "simple": {
+                "type": "integer",
+                "description": "简单词总数",
+                "example": 1
+              }
+            },
+            "required": [
+              "lists",
+              "entries",
+              "valid",
+              "failed",
+              "simple"
+            ]
+          }
+        },
+        "required": [
+          "format",
+          "version",
+          "lists",
+          "totals"
+        ]
+      },
+      "ImportListResult": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "导入后的目标词表名（另存时为新名称）",
+            "example": "阅读第一单元"
+          },
+          "action": {
+            "type": "string",
+            "description": "created 新建词表；merged 合并到已有词表；skipped 词表所有词条均无效被跳过",
+            "enum": [
+              "created",
+              "merged",
+              "skipped"
+            ],
+            "example": "merged"
+          },
+          "listId": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true,
+            "description": "导入后的词表 ID；skipped 时为 null",
+            "example": 1
+          },
+          "added": {
+            "type": "integer",
+            "description": "成功新增的词条数",
+            "example": 1
+          },
+          "duplicates": {
+            "type": "integer",
+            "description": "重复跳过（不覆盖已有词条）的词条数",
+            "example": 1
+          },
+          "failed": {
+            "type": "integer",
+            "description": "格式无效跳过的词条数",
+            "example": 0
+          },
+          "simple": {
+            "type": "integer",
+            "description": "新增词条中标记为简单的数量",
+            "example": 1
+          }
+        },
+        "required": [
+          "name",
+          "action",
+          "listId",
+          "added",
+          "duplicates",
+          "failed",
+          "simple"
+        ]
+      },
+      "ImportTransferResult": {
+        "type": "object",
+        "properties": {
+          "lists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportListResult"
+            }
+          },
+          "totals": {
+            "type": "object",
+            "properties": {
+              "lists": {
+                "type": "integer",
+                "description": "处理的词表数",
+                "example": 1
+              },
+              "added": {
+                "type": "integer",
+                "description": "新增词条总数",
+                "example": 1
+              },
+              "duplicates": {
+                "type": "integer",
+                "description": "重复跳过总数",
+                "example": 1
+              },
+              "failed": {
+                "type": "integer",
+                "description": "失败跳过总数",
+                "example": 0
+              }
+            },
+            "required": [
+              "lists",
+              "added",
+              "duplicates",
+              "failed"
+            ]
+          }
+        },
+        "required": [
+          "lists",
+          "totals"
+        ]
       }
     }
   }

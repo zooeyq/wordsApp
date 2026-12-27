@@ -17,6 +17,53 @@
 <img src="docs/mobile.png" width="330" alt="手机宽度下的首页">
 
 
+## 跨账号迁移词表（导入 / 导出）
+
+换账号后不必重新拍照或粘贴单词：登录后在词表目录底部点「导入 / 导出」，或在词表页「管理词表 → 导出此词表」打开面板。
+
+- **导出**：勾选单个或多个词表点「导出所选」，或点「导出全部」，生成 `wordsapp-notebooks-<时间>.json` 下载到本地。单次最多 100 个词表，超过时请分批勾选；导出文件只包含词表名称和词条学习内容（英文、音标、释义、词形变化、来源、简单词标记），不包含账号、邮箱、密码、会话或内部 ID。
+- **导入**：切到「导入词表文件」，选择之前导出的 `.json` 文件。系统会先校验并展示预览：每个词表的单词数、简单词数、格式错误条数，以及当前账号是否已有同名词表、有多少重复词。
+- **同名词表**：可选「合并」（重复单词跳过，不覆盖已有释义和简单词标记）或「另存为新词表」（自动生成「原名（2）」等唯一名称，可手动修改）；不同名词表直接新建。
+- **结果统计**：确认导入后展示每个词表的新增、重复、失败数量；导入失败或超出限制时不会破坏已有词表数据。
+
+![导出词表](docs/transfer-export.png)
+
+![导入预览与合并/另存选择](docs/transfer-preview.png)
+
+![导入完成统计](docs/transfer-result.png)
+
+手机宽度下同样可以导出和预览导入：
+
+<img src="docs/transfer-mobile-preview.png" width="330" alt="手机宽度下的导入预览">
+<img src="docs/transfer-mobile.png" width="330" alt="手机宽度下的导出面板">
+
+导出文件格式（版本 1）：
+
+```json
+{
+  "format": "wordsapp-notebook",
+  "version": 1,
+  "lists": [
+    {
+      "name": "阅读第一单元",
+      "entries": [
+        {
+          "word": "adapt",
+          "ipa": "/əˈdæpt/",
+          "meaning": "v. 适应；改编；调整",
+          "exchange": "d:adapted/i:adapting/p:adapted/3:adapts",
+          "source": "ECDICT",
+          "simple": false
+        }
+      ]
+    }
+  ]
+}
+```
+
+限制与边界：文件不超过 5 MB（正式导入请求外层包装不超过 6 MB，内嵌文件仍按 5 MB 校验），UTF-8 编码（兼容 UTF-8 BOM）；最多 100 个词表、单表最多 5000 条、总计最多 20000 条；词表名不超过 100 字，英文不超过 120 字。单条词条格式不对（缺少英文、字段类型错误或超长）会跳过并计入「失败」，结构错误或文件里没有有效单词则整单拒绝；重复单词默认跳过。文件里缺失的文本字段按空串处理，`source` 缺失时记为「文件导入」。导入在单个数据库事务中完成，失败会整体回滚。
+
+
 ## Windows 试用
 
 安装 JDK 21、Maven 和 Node.js 22.12+ 或 24。双击 start-wordsApp.cmd，保留两个窗口，打开 http://127.0.0.1:5173 。第一个注册并验证的用户可管理邀请。本地邮件记录在 data/mailbox.txt。示例词表允许访客预览与打印。
@@ -74,12 +121,14 @@ ECDICT 个别词条本身缺义项，例如 `loophole` 只收了「枪眼、小�
 | 首页、词表详情、查词、共用的单词行 | `CollectionView.vue`、`ListView.vue`、`SearchView.vue`、`EntryTable.vue` |
 | 词表加载、分页和末页计算 | `useWordList.ts` |
 | 账户表单、导入核对、照片文本解析 | `AccountPanel.vue`、`ImportPanel.vue`、`wordParser.ts` |
+| 词表导入导出面板、默认合并/另存方案、字段白名单 | `TransferPanel.vue`、`transfer.ts` |
 | 打印选择、预览和打印内容 | `PrintPanel.vue`、`printPlan.ts`。每张非空词表按选中的模式生成内容，实际页数由浏览器决定 |
 
 后端代码位于 `src/main/java/app/words`。
 
 - `Accounts` 接收账户请求，`AccountService` 处理注册、激活、重置、邀请和管理操作。`AccountSession` 校验登录状态与管理员身份，`PasswordHasher` 管理密码派生和比对，`AttemptLimiter` 限制请求频率，`MailService` 负责邮件投递。
-- `Notebook` 接收词表、查词和图片识别请求。`WordListService` 负责归属检查、分页、搜索和导入事务。
+- `Notebook` 接收词表、查词、导入导出和图片识别请求。`WordListService` 负责归属检查、分页、搜索和导入事务。
+- `ListTransferService` 负责词表导出、导入预览与导入事务：白名单字段导出、JsonNode 强类型校验、按账号隔离解析同名词表、重复跳过与失败统计。`ImportSizeFilter` 限制导入请求体大小（预览 5 MB、导入包装 6 MB），`Errors` 统一输出中文错误信息。
 - `LexiconService` 按输入顺序返回查询结果。`LexiconInitializer` 在启动时加载示例和校订释义。
 - `OcrService` 调用识别引擎，Windows 脚本位于 `scripts/ocr.ps1`。`ProjectPaths` 负责定位项目资源。
 

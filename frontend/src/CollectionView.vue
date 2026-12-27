@@ -1,8 +1,13 @@
 <script setup lang="ts">
 import Icon from './Icon.vue'
 import type { Book } from './api'
-const props = defineProps<{ collection: Book[]; activeId?: number; busy: boolean }>()
-const emit = defineEmits<{ open: [book: Book]; create: []; print: [] }>()
+const props = defineProps<{
+  collection: Book[]
+  activeId?: number
+  busy: boolean
+  loggedIn?: boolean
+}>()
+const emit = defineEmits<{ open: [book: Book]; create: []; print: []; transfer: [] }>()
 function choose(event: Event) {
   const id = Number((event.target as HTMLSelectElement).value)
   const book = props.collection.find((b) => b.ID === id)
@@ -41,6 +46,15 @@ function choose(event: Event) {
     </div>
     <button class="all-print" v-if="collection.length > 1" @click="emit('print')">
       <Icon name="print" />批量打印
+    </button>
+    <button
+      v-if="loggedIn"
+      class="all-print transfer-open"
+      title="导入 / 导出词表"
+      aria-label="导入或导出词表"
+      @click="emit('transfer')"
+    >
+      <Icon name="transfer" /><span class="transfer-label">导入 / 导出</span>
     </button>
   </aside>
 </template>
