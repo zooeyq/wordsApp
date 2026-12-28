@@ -9,8 +9,10 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.hamcrest.Matchers.containsString;
 
 /** 起一个内存库跑接口冒烟：不注册账号（注册会写 data/mailbox.txt），只测公开接口与鉴权边界。 */
 @SpringBootTest
@@ -61,5 +63,13 @@ class ApiTest {
 				.content("{\"email\":\"nobody@example.com\",\"password\":\"password123\"}"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.message").value("登录失败，请检查密码、邮箱验证和账号状态"));
+	}
+
+	@Test
+	void packagedFrontendIsServedFromStaticResources() throws Exception {
+		mvc.perform(get("/index.html"))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("wordsApp</title>")))
+			.andExpect(content().string(containsString("/assets/index-")));
 	}
 }

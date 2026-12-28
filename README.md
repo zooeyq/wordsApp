@@ -19,11 +19,11 @@
 
 ## Windows 试用
 
-安装 JDK 21、Maven 和 Node.js 22.12+ 或 24。双击 start-wordsApp.cmd，保留两个窗口，打开 http://127.0.0.1:5173 。第一个注册并验证的用户可管理邀请。本地邮件记录在 data/mailbox.txt。示例词表允许访客预览与打印。
+安装 JDK 21、Maven 和 Node.js 22.12+ 或 24。双击 start-wordsApp.cmd，打开 http://127.0.0.1:8787 。脚本在缺少 `target\words-app-0.3.0.jar` 时会先运行 `mvn package`；前端界面使用仓库里已构建的 `src/main/resources/static`，打包时放进 jar 并由后端直接提供，启动阶段只运行 `java.exe`，不再拉起 Vite 开发服务器。应用日志写入 `data\words-app.log`，启动失败时脚本会打印最近日志。关闭标题为「wordsApp - 8787」的窗口即可停止应用。第一个注册并验证的用户可管理邀请。本地邮件记录在 data/mailbox.txt。示例词表允许访客预览与打印。
 
 ## 分别开发
 
-在根目录运行 `mvn spring-boot:run`。在 frontend 目录运行 `npm ci` 和 `npm run dev`。网页通过相对路径 /api 访问服务；Vite 将该路径转给 127.0.0.1:8787，登录会话在这个入口下使用。
+在根目录运行 `mvn spring-boot:run`，后端会在 http://127.0.0.1:8787 提供接口与已构建的界面。需要前端热更新时，在 frontend 目录运行 `npm ci` 和 `npm run dev`，网页通过相对路径 /api 访问服务；Vite 将该路径转给 127.0.0.1:8787，登录会话在这个入口下使用。修改 frontend/src 后执行 `npm.cmd --prefix frontend run build`，构建产物会直接写入 `src/main/resources/static`，`start-wordsApp.cmd` 与 `mvn package` 使用的就是这份产物。
 
 登录状态存在服务端会话里，浏览器侧是带 `Max-Age=30d` 的 `JSESSIONID`，所以关掉浏览器再打开仍然是登录状态；换域名（`127.0.0.1` 与 `localhost`）或重启后端会失效。查词页一次最多显示 300 条命中，超出时提示「只显示前 300 条」并给出命中总数；需要看全量就再输入几个字母缩小范围。
 
@@ -91,7 +91,7 @@ ECDICT 个别词条本身缺义项，例如 `loophole` 只收了「枪眼、小�
 
 ## 构建与部署
 
-根目录执行 `mvn package` 生成后端 JAR；frontend 执行 `npm run build` 做类型检查并生成 dist。部署时由静态服务器提供 frontend/dist，并将同域 /api/ 原样反向代理给 Spring Boot。后端工作目录应包含 scripts 和持久化的 data 目录。多人使用前配置 HTTPS 和 SMTP，先在受控环境创建站主。内置示例词库用于体验，完整的 ECDICT 词库按上面的步骤导入。
+根目录执行 `mvn package` 生成包含静态界面的后端 JAR；frontend 执行 `npm run build` 做类型检查并把产物写入 `src/main/resources/static`。部署时可以直接运行该 JAR，也可以仍由静态服务器提供同一份静态界面并将同域 /api/ 原样反向代理给 Spring Boot。后端工作目录应包含 scripts 和持久化的 data 目录。多人使用前配置 HTTPS 和 SMTP，先在受控环境创建站主。内置示例词库用于体验，完整的 ECDICT 词库按上面的步骤导入。
 
 代码以 MIT License 发布（`LICENSE`）。词库数据的许可见上文「词库」一节。
 

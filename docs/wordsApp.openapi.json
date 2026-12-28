@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "wordsApp",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "description": "词笺接口文档。先调用 GET /api/setup 查看是否首次使用。首次注册后验证邮箱，再登录并保留 JSESSIONID。已登录用户可先查词，再导入词表，最后通过词表详情核对。请求体通常用小写字段，数据库查询结果保留大写列名。所有示例均为演示数据。"
   },
   "servers": [
